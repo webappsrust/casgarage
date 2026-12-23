@@ -5,7 +5,7 @@
 - [ ] Activate multi-user accounts in SPEC.md (IDEA.md describes a User role; AI.md PART 34 needs SPEC.md to enable it).
 - [ ] Before building the MinIO and Garage data directory import, record how their formats are learned without using AGPL source.
 - [ ] Remove Garage from README.md, docs/, Cargo.toml comments and `src/garage/`, which still describe an embedded or forked Garage engine.
-- [ ] Finish reading AI.md and checking IDEA.md against it: PART 0-26 (lines 1-47503) are read, PART 16-26 as prose without code blocks; resume at PART 27, line 47504. Write SPEC.md only after the last PART.
+- [ ] Finish reading AI.md and checking IDEA.md against it: PART 0-33 (lines 1-67853) are read, PART 16-33 as prose without code blocks; resume at PART 34, line 67854. Write SPEC.md only after the last PART.
 - [ ] IDEA.md: reword bucket quotas and per-key rate limits as operator resource caps, 0 = unlimited (AI.md "Licensing & Features").
 - [ ] IDEA.md: describe organizations and custom domains, add their routes, and drop "multi-tenancy" from later releases; SPEC.md activates PART 34, 35 and 36.
 - [ ] IDEA.md: list every project config key and secret key with default and meaning (AI.md PART 5 "Configuration Key Reference").
@@ -22,3 +22,5 @@
 - [ ] IDEA.md and SPEC.md: say how object data is protected; AI.md PART 22 backups leave `{data_dir}` out unless `--include-data` is given, with fixed restore size limits.
 - [ ] SPEC.md: register buckets and objects in the data ownership registry so account export and deletion cover them (AI.md PART 11 "Data Request Lifecycle").
 - [ ] IDEA.md: give every project page and action a full contract (form fields, paired API route, authorization, response, audit event) and state the purpose of each project admin section (AI.md PART 17).
+- [ ] IDEA.md: declare the `casgarage-cli` project commands and flags (AI.md PART 33 "Project-Specific Commands").
+- [ ] SPEC.md: notification, webhook and replication destinations supplied by users never go through the Tor outbound client (AI.md PART 32 "App-Scoped Only").
