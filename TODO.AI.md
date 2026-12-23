@@ -5,7 +5,7 @@
 - [ ] Activate multi-user accounts in SPEC.md (IDEA.md describes a User role; AI.md PART 34 needs SPEC.md to enable it).
 - [ ] Before building the MinIO and Garage data directory import, record how their formats are learned without using AGPL source.
 - [ ] Remove Garage from README.md, docs/, Cargo.toml comments and `src/garage/`, which still describe an embedded or forked Garage engine.
-- [ ] Finish reading AI.md and checking IDEA.md against it: PART 0-16 (lines 1-36916) are read, PART 16 as prose without its code blocks; resume at PART 17, line 36917. Write SPEC.md only after the last PART.
+- [ ] Finish reading AI.md and checking IDEA.md against it: PART 0-26 (lines 1-47503) are read, PART 16-26 as prose without code blocks; resume at PART 27, line 47504. Write SPEC.md only after the last PART.
 - [ ] IDEA.md: reword bucket quotas and per-key rate limits as operator resource caps, 0 = unlimited (AI.md "Licensing & Features").
 - [ ] IDEA.md: describe organizations and custom domains, add their routes, and drop "multi-tenancy" from later releases; SPEC.md activates PART 34, 35 and 36.
 - [ ] IDEA.md: list every project config key and secret key with default and meaning (AI.md PART 5 "Configuration Key Reference").
@@ -19,3 +19,6 @@
 - [ ] IDEA.md: rewrite the API and page route tables with separate `Path` and `Method` columns, one backticked path per row; page routes also need `Form fields` and `Paired API route`, API routes a `GraphQL field` column (AI.md PART 14 "Template route inventory").
 - [ ] IDEA.md: give S3, S3 Tables, S3 Vectors, Iceberg, IAM/STS and Swift compatibility one row per target route marked implemented or not supported, plus the collision table (AI.md PART 14 "External API Compatibility").
 - [ ] SPEC.md: S3 access key and secret pairs are a second credential store; AI.md PART 14 says a compatibility credential carries one of its own tokens, so declare the exception.
+- [ ] IDEA.md and SPEC.md: say how object data is protected; AI.md PART 22 backups leave `{data_dir}` out unless `--include-data` is given, with fixed restore size limits.
+- [ ] SPEC.md: register buckets and objects in the data ownership registry so account export and deletion cover them (AI.md PART 11 "Data Request Lifecycle").
+- [ ] IDEA.md: give every project page and action a full contract (form fields, paired API route, authorization, response, audit event) and state the purpose of each project admin section (AI.md PART 17).
