@@ -452,7 +452,7 @@ maintainer_email: casjay@yahoo.com
 | Bucket and object paths `/{Bucket}` | the program's own top-level paths (`api`, `server`, `users`, `orgs`, `dav`, `auth`, `v1`, `info`) | those bucket names are reserved |
 | S3 Tables and S3 Vectors paths | S3 bucket paths | told apart by the service named in the request signature |
 | `POST /` IAM and STS actions | none | no collision |
-| `GET /` ListBuckets | the homepage | a signed S3 request is a ListBuckets; see `SPEC.md` |
+| `GET /` ListBuckets | the homepage | a request in the S3 signed form gets ListBuckets; every other request gets the homepage (AI.md PART 14) |
 
 ### Roles & permissions
 
@@ -495,7 +495,7 @@ maintainer_email: casjay@yahoo.com
 ### Trust boundaries & external services
 
 - Untrusted: every S3 and API request, object names, contents, metadata and content types, policy and lifecycle documents, pre-signed link parameters
-- A single node needs no external service. A cluster depends on the shared database and cache its nodes use; if they are unreachable, changes are refused and nothing acknowledged is lost. Surviving the loss of a site therefore needs that database and cache to be highly available across sites, which the operator provides
+- A single node needs no external service. A cluster uses a shared database and cache; if the database is unreachable, nodes keep serving from their local mirror and sync when it returns (AI.md PART 10)
 - Disks are not trusted to keep data intact: everything read is verified
 - Cluster nodes and sites talk over authenticated, encrypted channels; a node is trusted only after an administrator admits it
 - Identity providers (LDAP, OpenID Connect, SAML): trusted for identity only. If one is unreachable, its sign-ins fail and local administrator sign-in still works
