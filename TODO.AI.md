@@ -1,13 +1,11 @@
 # TODO
 
-- [ ] Write SPEC.md for what AI.md has no contract for: the storage engine (on-disk format, placement, replication, erasure coding, consistency, repair), the S3 family and Swift APIs, the file access protocols, access key secret storage.
+- [ ] Add to SPEC.md contracts for what AI.md has no contract for: the storage engine (on-disk format, placement, replication, erasure coding, consistency, repair), the S3 family and Swift APIs, the file access protocols, access key secret storage.
 - [ ] Verify the RFC set in IDEA.md is closed as AI.md "RFC-Based Applications" requires (every updating RFC and normative reference), then add one test or non-goal row per MUST.
-- [ ] Activate multi-user accounts in SPEC.md (IDEA.md describes a User role; AI.md PART 34 needs SPEC.md to enable it).
 - [ ] Before building the MinIO and Garage data directory import, record how their formats are learned without using AGPL source.
 - [ ] Remove Garage from README.md, docs/, Cargo.toml comments and `src/garage/`, which still describe an embedded or forked Garage engine.
-- [ ] Finish reading AI.md and checking IDEA.md against it: PART 0-33 (lines 1-67853) are read, PART 16-33 as prose without code blocks; resume at PART 34, line 67854. Write SPEC.md only after the last PART.
 - [ ] IDEA.md: reword bucket quotas and per-key rate limits as operator resource caps, 0 = unlimited (AI.md "Licensing & Features").
-- [ ] IDEA.md: describe organizations and custom domains, add their routes, and drop "multi-tenancy" from later releases; SPEC.md activates PART 34, 35 and 36.
+- [ ] IDEA.md: describe organizations and custom domains, add their routes, and drop "multi-tenancy" from later releases (PART 34-36 are active in SPEC.md), including what a custom domain serves.
 - [ ] IDEA.md: list every project config key and secret key with default and meaning (AI.md PART 5 "Configuration Key Reference").
 - [ ] IDEA.md: pair every user-facing API route with a page (AI.md PART 1, pairing rule).
 - [ ] IDEA.md: state plain FTP and unencrypted NFS as labeled, off-by-default security tradeoffs; remove restated AI.md rules (the cluster mirror sentence).
@@ -24,3 +22,6 @@
 - [ ] IDEA.md: give every project page and action a full contract (form fields, paired API route, authorization, response, audit event) and state the purpose of each project admin section (AI.md PART 17).
 - [ ] IDEA.md: declare the `casgarage-cli` project commands and flags (AI.md PART 33 "Project-Specific Commands").
 - [ ] SPEC.md: notification, webhook and replication destinations supplied by users never go through the Tor outbound client (AI.md PART 32 "App-Scoped Only").
+- [ ] IDEA.md: the built-in `user` role only reads (AI.md PART 34 "User Roles & Permissions"); define which role or route override lets a user create and delete buckets, objects and access keys, and add the `Permission` route column.
+- [ ] Add to SPEC.md contracts for organization-owned resources under `/api/{api_version}/orgs/{slug}/...` (AI.md PART 34 "Organization-owned project resources").
+- [ ] Storage engine contract: an automatically pruned cluster node (`cluster.prune_after`, default 1h) must not lose its data assignments before the repair delay IDEA.md describes.
