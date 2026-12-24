@@ -890,6 +890,9 @@ Third-party registry publishing uses repository secrets, not GitHub token permis
 
 Every external action (`uses: owner/action@...`) MUST be pinned to a full commit SHA — never a mutable tag or branch:
 
+Repository-local actions and reusable workflows (`uses: ./path`) are not external: they are versioned with the commit that uses them and need no SHA, and the workflow policy check skips them. The same holds for an image the pipeline builds itself (the `local/` namespace, such as `local/scan-target:ci`): the third-party digest rule covers pulled images only.
+
+
 ```yaml
 # Wrong — tag can silently change or be deleted
 - uses: actions/checkout@v4
@@ -973,7 +976,8 @@ Every project ships workflow files for all five CI/CD providers. Same gates, dif
 - `image-scan` (Trivy) — conditional on Dockerfile present; builds its own image first (host-runner job, no `needs`)
 
 **GitHub Actions job ordering (`needs:`):**
-- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it); security jobs also run on weekly schedule via `if:` conditions
+- `ci.yml`: `lint`, `shell-lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + shell-lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it); security jobs also run on weekly schedule via `if:` conditions
+- `licenses.yml`: the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build)
 - Cross-workflow ordering via branch protection; never `workflow_run`
 
@@ -6055,7 +6059,7 @@ This software includes the following third-party libraries:
 | **BSD (2/3-clause)** | YES | Various libraries |
 | **ISC** | YES | Similar to MIT |
 | **MPL 2.0** | YES | Mozilla libraries |
-| **CDLA-Permissive-2.0** | YES (full agreement text) | `webpki-root-certs` (the Mozilla root certificates the app loads into `reqwest`) |
+| **CDLA-Permissive-2.0** | YES (full agreement text) | `webpki-roots` (the root certificate data `reqwest` embeds) |
 | **Public Domain/Unlicense** | Optional (recommended) | CC0, WTFPL |
 | **GPL / AGPL / LGPL** | Attribution and notices may be required, but they do not grant permission or satisfy other license conditions |
 
@@ -9802,7 +9806,7 @@ These values are constants in code, never settings. A key of this name in a conf
 
 | Area | Fixed values |
 |------|--------------|
-| Tor | 32 circuits pending, startup timeout 60 s, circuit build timeout 60 s, bootstrap timeout 180 s, safe logging on, 100 streams per circuit with the circuit closed at the limit, bandwidth 1 MB/s with a 2 MB/s burst, monthly cap 100 GB (Tor's own accounting for its process only, never a project bandwidth cap: an aggregate cap shared by several services is a project-specific key that IDEA.md `## Business logic` defines with its own key name, unit and default, never a `tor.*` key), 3 introduction points, virtual port 80 |
+| Tor | 32 circuits pending, startup timeout 60 s, circuit build timeout 60 s, bootstrap timeout 180 s, safe logging on, 100 streams per circuit with the circuit closed at the limit, bandwidth 1 MB/s with a 2 MB/s burst, monthly cap 100 GB (Tor's own accounting for its process only, never a project bandwidth cap: an aggregate cap shared by several services is a project-specific key that IDEA.md `## Business logic` defines with its own key name, unit, default, reset schedule fields and their bounds, never a `tor.*` key; an IDEA.md that names such a cap without those definitions is incomplete: the gap is reported, and the implementation neither invents the values nor ships a cap), 3 introduction points, virtual port 80 |
 | I2P | virtual port 80, tunnel length 3 inbound and outbound, 5 tunnels inbound and outbound, signature type 7 (EdDSA-SHA512-Ed25519), bootstrap timeout 300 s |
 | Audit log | every event category is recorded (authentication, configuration, security, tokens, users, backup, server, cluster); the per-token usage events are off |
 | Loki | batch 1000 lines, flush every 1 s, queue 10,000, the `service` label is `{project_name}`; authentication follows what is set (`metrics.loki.token.push` is a bearer token, `metrics.loki.username` with `metrics.loki.password` is Basic) |
@@ -16255,6 +16259,7 @@ pub fn is_valid_ssl_host(host: &str) -> bool {
 - Overlay hosts (`.onion`, `.i2p`, `.exit`): no certificate is ever issued or self-signed; the overlay layer already encrypts
 - If Let's Encrypt requested with invalid host: Log warning, skip cert request, continue without SSL
 - Self-signed certs: any valid host for the current mode, never an overlay host
+- Input: `IsValidSSLHost` takes a BARE host name, exactly like `IsValidHost`, and never normalizes: a value with a scheme, port, path, query, userinfo or surrounding whitespace is not a host name and returns `false`. A caller holding raw input (a settings form, an API body) cleans it first with the one normalizer of "Normalize on load", validates the cleaned value, and passes that same cleaned value to the ACME client, so what is validated is what is requested
 
 ### Reverse Proxy Header Support (All Headers Supported)
 
@@ -17384,7 +17389,7 @@ If now - last_heartbeat > cluster.prune_after (default 1 hour):
 
 **Extended functions are defined in the project's AI.md under "Node Functions".**
 
-**Node state beyond health.** `srv_nodes.status` is heartbeat health only (`healthy`, `degraded`, `offline`) and every heartbeat rewrites it. Operator state that a project adds (draining a node from new work, a maintenance flag, a role) is never a value of `status`: it is its own column of `srv_nodes`, added by the idempotent schema step, or a row of `srv_cluster_state` with that node's `node_id`, and the heartbeat never writes it, so a heartbeat cannot undo it. A project whose IDEA.md names such an action also names its target: a cluster node (a row of `srv_nodes`) or the project's own worker (a record of the project's agent or worker table, PART 33). A worker is never a `srv_nodes` row, and the template defines no worker registry.
+**Node state beyond health.** `srv_nodes.status` is heartbeat health only (`healthy`, `degraded`, `offline`) and every heartbeat rewrites it. Operator state that a project adds (draining a node from new work, a maintenance flag, a role) is never a value of `status`: it is its own column of `srv_nodes`, added by the idempotent schema step, or a row of `srv_cluster_state` with that node's `node_id`, and the heartbeat never writes it, so a heartbeat cannot undo it. A project whose IDEA.md names such an action also names its target: a cluster node (a row of `srv_nodes`) or the project's own worker (a record of the project's agent or worker table, PART 33). A worker is never a `srv_nodes` row, and the template defines no worker registry. The route names the target kind: in `.../nodes/{node_id}/...` the `{node_id}` is ALWAYS a cluster node (`srv_nodes.id`), and an action on a project worker uses `.../workers/{worker_id}/...` with `{worker_id}` the `id` of the project worker record (`agents.id` when the worker is a PART 33 agent); a route never accepts either kind under the other's segment, and an unknown id answers `404 NOT_FOUND`.
 
 ### High Availability (Specialized Apps Only)
 
@@ -20131,7 +20136,7 @@ metrics:
 | Event | Description | Logged Data |
 |-------|-------------|-------------|
 | `backup.created` | Backup created | Filename, size, created by |
-| `backup.restored` | Backup restored | Filename, restored by |
+| `backup.restored` | Backup restored | Filename, restored by, `same` or `new` server |
 | `backup.deleted` | Backup deleted | Filename, deleted by |
 | `backup.delete_rejected` | Protected backup deletion rejected because retained incrementals depend on it | Backup ID, dependent incremental IDs, actor, reason |
 | `backup.failed` | Backup failed | Error message |
@@ -25557,7 +25562,7 @@ fn render_no_js_html(data: &PageData) -> String {
 | **Optional routes** | The embedded build-time spec is the full SUPERSET of routes, and every route that depends on a flag or a setting (the root aliases, optional well-known files, optional features) carries `x-mounted-when` naming its condition (for example the setting that enables the feature); a PAGE-class root alias (`/healthz`) is in no OpenAPI document, so it declares its condition through the route inventory instead, exactly as "Template route inventory" defines: it takes the `x-mounted-when` of the versioned API route it aliases, or the condition its own inventory row names; INTERNAL routes (metrics, `/debug/*`, the local-CLI control routes) are never in the OpenAPI document, embedded or served. At startup, and again whenever a setting that a condition names changes without a restart (the `auth.{oidc,ldap,saml}` toggles and the provider settings are such settings), the server derives the SERVED spec from the embedded one by removing every operation whose condition is false at that moment and every operation marked `x-listed: false` (an operator-only or `service` API route: the embedded superset keeps it so the drift test compares every API route, and no public document or Swagger UI lists it), so the spec a client reads always matches the routes that are actually mounted. The drift test compares the superset with the route table |
 | **JSON only** | OpenAPI spec uses JSON format only (NO YAML) |
 | **Source of truth** | AI.md defines the TEMPLATE routes and the `### API routes` inventory in IDEA.md defines EVERY project-defined route, including any native or compatibility API of the project; together they are the API CONTRACT: routes, methods, auth and shapes. AI.md never enumerates project routes. The code and its annotations implement that contract, and the specs are GENERATED from the code, so they are artifacts, never edited by hand. Drift is detected by a test with three legs: the generated OpenAPI route and method list, the router's registered routes, and the union of the AI.md template routes and the IDEA.md `### API routes` inventory. A route present in one leg and missing from another fails the build, naming the route and the missing place; a project whose IDEA.md has no `### API routes` subsection fails with that message instead of passing vacuously. A deliberate change is made in AI.md or IDEA.md first, then the code, then the specs are regenerated **Pages and form actions** are inventoried the same way: the project's own server-rendered pages and actions (unversioned paths such as `/devices` or `/shares/{code}`, and the admin pages and actions of a project-defined feature under `/server/{admin_path}/`, such as billing plans or federation) are listed in the IDEA.md `### Page routes` subsection, a Markdown table whose header has the `Path` and `Method` columns (the two the drift test reads) plus `Page or action`, `Auth`, `Purpose`, `Form fields` and `Paired API route` columns (`N/A` on a page row), and that follows the parse rules of the template route inventory (an explicit method on every row; a page row is `GET`, each form action is its own `POST` row with its paired API route). The PAGE leg of the drift test compares the router's registered page and action routes with the union of the AI.md template page and action tables and that subsection, and a project that has pages but no `### Page routes` subsection fails with that message. **User and project credential pages** (an API feature that manages credentials) follow the `/users/tokens` pattern: a list showing metadata only (`id`, `name`, `prefix`, `scopes`, `created_at`, `last_used_at`, `expires_at`), a create form that shows the secret ONCE, and a revoke form per row; the secret is never shown again and never listed. Every template and project inventory row carries an explicit method, and a route that a feature section describes is inventoried by that section's own table, which the drift test reads like any other. |
-| **Template route inventory** | The template leg of the drift test is read from the project's own `AI.md` at test time, deterministically: a template route is a row of a Markdown table whose header row has a path column (`Endpoint`, `Path`, `Route` or `API Route`) and a method column (`Method` or `Methods`), in any order and with any other columns (rows are read by those headers, never by column position): the path cell is exactly one backticked path starting with `/` (or with the leading `{base}` token of the Scoped Agents API table, which is expanded first) and the method cell lists one or more of the registrable HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`: the `Route` method set; `HEAD` is implied by every `GET` and `OPTIONS` is answered by the CORS middleware, so neither is ever a row and a row naming one is malformed) separated by `/` or `,` and nothing else (each method of the path is its own route; a restriction such as "GET for queries only" belongs in the description cell, never in the method cell), and the method is always explicit. A row of such a table (in AI.md or in an IDEA.md inventory) whose path cell is not exactly one backticked path, or whose method cell is empty or holds anything but that method list, is MALFORMED: the drift test fails on it, naming the file, the line and the cell, and never skips it silently. A table with a path column but no method column, such as the Unversioned API Exceptions table or a monitoring-endpoint summary, is descriptive and declares no route, even when a cell names several paths; every route such a table mentions has its own one-path, methoded row in a route table (the aliases, `/mcp`, every metrics path and the preferences and sync routes with their API mirrors do), and that row is what the drift test reads. The same holds for prose, response-shape tables, web-to-API pairing tables and page lists outside `## Web Routes`: they are descriptive, and the page-registry leg reads the methoded `GET` rows of PAGE-class routes and the `## Web Routes` page-list rows (below), never another page list. A methodless row outside the `## Web Routes` page lists (an access table, an overview) never implies `GET` or any other method: the methods are those of the route's methoded row. The admin Metrics dashboard `GET /server/{admin_path}/metrics` is a PAGE of the admin panel, and its settings routes (`POST /server/{admin_path}/metrics`, `GET` and `PATCH /api/{api_version}/server/{admin_path}/metrics`) are ordinary admin routes, not INTERNAL metrics routes: INTERNAL covers only the scrape routes (`/server/metrics[/{service}]`, `/metrics[/{service}]` and their API forms). A row whose method cell is `ALL` and whose path ends in `/*` declares a PREFIX, not routes (the admin panel and admin API rows): the drift test does not expand it, the concrete routes under the prefix are the rows of the tables that define them (each with explicit methods), and the test requires at least one registered route under the prefix and every registered route under it to be such a row; `ALL` is valid only on a prefix row. Route classes: a row whose path starts with `/api/`, or is a root alias of an API route (`/mcp`), is an API route and is compared with all three legs (an INTERNAL path, below, is compared with the router and the inventory only, never with the OpenAPI leg); a non-`/api` path that the project lists under `### API routes` (a native or compatibility endpoint such as a short-link redirect `GET /{slug}`) is an API-class route by that listing, compared with the router and the inventory, and with the OpenAPI leg only when it has an OpenAPI operation, while a project path listed under `### Page routes` is PAGE-class and a project path listed in neither fails the drift test; every other row (`/`, `/server/healthz` and its root alias `/healthz` (the alias of the frontend handler, never of the API one), the Swagger and GraphiQL pages, the admin pages, the preferences forms) is a PAGE-class route, compared with the router's registered routes and, when it renders a page, with the page registry (an action route that only changes state, such as `GET /server/preferences/sync/import`, is a route but not a page and is never in the page registry), and expected in NONE of the OpenAPI document. INTERNAL is a class of path, not a marker on each row: every path of the INTERNAL services (metrics with its `/metrics`, `/api/metrics` and versioned aliases, the `/debug/*` routes and the local-CLI control routes; the admin Tor and I2P routes (`…/network/tor`, `…/network/i2p`) are NOT internal, they are ordinary `api` routes with operator authentication; the INTERNAL rows of the PART 1 endpoint-pattern table) counts as a template route when it has a row, and the drift test expects it in the route table and in NONE of the OpenAPI document, llms.txt, GraphQL and MCP; an alias is its own row (a path cell never holds two paths); optional-segment brackets such as `/metrics[/{service}]` expand to two routes, the path without and the path with the bracketed segment. A `Web action` table of any feature contract (the Admin web actions, the user token actions, the organization actions, the moderation actions) is an inventory in this sense, while a pairing table headed `Backend API`/`Frontend` (the "Example - User Features" table) is descriptive and declares no route. A row in a fenced code block or in a table introduced as an illustrative example (for example the generic REST row `/api/{api_version}/{resource}`) is not a template route. `{api_version}` is the API version in use, `{admin_path}` the configured admin path, a representation suffix (`.txt`) of an inventoried route is the same handler and is not inventoried by itself, with ONE exception: `/api/{api_version}/server/healthz.txt` has its own methoded `GET` row (probes, the Makefile and the E2E suite call that exact path), so it is an API route like any other row, a leading `{base}` (the Scoped Agents API table only) is replaced by the Base Route of each enabled scope (admin always, user with PART 34, org with PART 35), any other `{name}` segment matches a path parameter. A row under a section marked OPTIONAL counts only when the project enables that feature (its `x-mounted-when` condition); root aliases are classified by the handler they invoke: `/healthz` is PAGE-class, while `/metrics` is INTERNAL; both are excluded from OpenAPI, and their mount condition is the `x-mounted-when` of the versioned API route they alias; a row whose description names its own condition (an alias that exists `when healthz.root.enabled is true`) is optional in the same way and carries that condition as its `x-mounted-when`. A row whose condition is IDEA.md (`only when IDEA.md defines organization billing`) is decided by the project's IDEA.md `### API routes` inventory: the route counts and must be mounted when that inventory lists it, and must not be mounted when it does not. The page lists of the `## Web Routes` inventory (its `Path`/`Route` tables without a method column) and the static-file lists are the one methodless exception, read exactly this way: a row whose description restricts its methods (logout's "POST only") or says it is not a page (the SAML ACS and SLO protocol endpoints) has exactly the methods it names and is not a page; every other row is a page implying `GET` and `HEAD`, any other method its description mentions (a form's `POST`) needs its own explicit-method row, and the drift check requires its path in RouteRegistry and its rendered-page metadata in PageRegistry. Position in the document never makes these rows optional: the `## Web Routes` and `## API Routes` inventories are the shared inventory of every project even where they sit inside an OPTIONAL PART, and only these subsections are conditional: `Users`, `Admin - User Invites` and `Admin - Moderation` / `Admin - Moderation Users` (only with multi-user, PART 34), `Orgs` and `Admin - Moderation Orgs` (only with organizations, PART 35), plus any row whose description names its own condition; the well-known support matrix follows the fixed method rule above. A methodless table is read only when it is a route table: a table of filesystem locations (a directory layout, the per-platform path tables, install and mount points; recognizable by a `Platform`, `OS`, `Placeholder`, `Gitignored`, `Present` or `Allowed` column, or by cells that begin with a directory placeholder such as `{config_dir}` or `{data_dir}`, with `~/` or `%`, or with an operating-system root such as `/etc`, `/var`, `/usr`, `/opt`, `/Library`, `/home`, `/srv`, `/run`, `/tmp` or `/data`) is not an inventory and is never compared with the RouteRegistry. A state-changing route never sits in a methodless table: it is an explicit-method row. Any additional method, including `POST`, is declared in an explicit-method inventory row. A table that writes the method inside the route cell (`GET /path`) instead of a method column illustrates the page/API pairing and is not an inventory: its routes are inventoried by the section tables that define them. The one exception is the `Web action` table of the HTML action registry (the "Admin web actions" table and the feature contracts' web-action tables), whose first cell is `POST /path` by design: it is read by its `Web action` header, each row is an explicit-method PAGE-class action route (a `POST`, never in the page registry and never in OpenAPI), and its paired-API cell is compared with the API inventory. A route table in any other form is not a route inventory: a new template route is added to AI.md in this form, and nothing is copied into a project |
+| **Template route inventory** | The template leg of the drift test is read from the project's own `AI.md` at test time, deterministically: a template route is a row of a Markdown table whose header row has a path column (`Endpoint`, `Path`, `Route` or `API Route`) and a method column (`Method` or `Methods`), in any order and with any other columns (rows are read by those headers, never by column position): the path cell is exactly one backticked path starting with `/` (or with the leading `{base}` token of the Scoped Agents API table, which is expanded first) and the method cell lists one or more of the registrable HTTP methods (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`: the `Route` method set; `HEAD` is implied by every `GET` and `OPTIONS` is answered by the CORS middleware, so neither is ever a row of a template table, and a template row naming one is malformed; an IDEA.md `### API routes` row for a standards PROTOCOL route (WebDAV, CalDAV and the like) may also name `HEAD`, `OPTIONS` and the protocol's own methods (`PROPFIND`, `PROPPATCH`, `MKCOL`, `COPY`, `MOVE`, `LOCK`, `UNLOCK`, `REPORT`, `SEARCH`, or any other token of capital ASCII letters the protocol defines), and the router leg then counts every such method the router registers EXPLICITLY on that path, while an implicit `HEAD` of a `GET` row and the CORS `OPTIONS` answer stay unlisted and uncounted) separated by `/` or `,` and nothing else (each method of the path is its own route; a restriction such as "GET for queries only" belongs in the description cell, never in the method cell), and the method is always explicit. A row of such a table (in AI.md or in an IDEA.md inventory) whose path cell is not exactly one backticked path, or whose method cell is empty or holds anything but that method list, is MALFORMED: the drift test fails on it, naming the file, the line and the cell, and never skips it silently. A table with a path column but no method column, such as the Unversioned API Exceptions table or a monitoring-endpoint summary, is descriptive and declares no route, even when a cell names several paths; every route such a table mentions has its own one-path, methoded row in a route table (the aliases, `/mcp`, every metrics path and the preferences and sync routes with their API mirrors do), and that row is what the drift test reads. The same holds for prose, response-shape tables, web-to-API pairing tables and page lists outside `## Web Routes`: they are descriptive, and the page-registry leg reads the methoded `GET` rows of PAGE-class routes and the `## Web Routes` page-list rows (below), never another page list. A methodless row outside the `## Web Routes` page lists (an access table, an overview) never implies `GET` or any other method: the methods are those of the route's methoded row. The admin Metrics dashboard `GET /server/{admin_path}/metrics` is a PAGE of the admin panel, and its settings routes (`POST /server/{admin_path}/metrics`, `GET` and `PATCH /api/{api_version}/server/{admin_path}/metrics`) are ordinary admin routes, not INTERNAL metrics routes: INTERNAL covers only the scrape routes (`/server/metrics[/{service}]`, `/metrics[/{service}]` and their API forms). A row whose method cell is `ALL` and whose path ends in `/*` declares a PREFIX, not routes (the admin panel and admin API rows): the drift test does not expand it, the concrete routes under the prefix are the rows of the tables that define them (each with explicit methods), and the test requires at least one registered route under the prefix and every registered route under it to be such a row; `ALL` is valid only on a prefix row. Route classes: a row whose path starts with `/api/`, or is a root alias of an API route (`/mcp`), is an API route and is compared with all three legs (an INTERNAL path, below, is compared with the router and the inventory only, never with the OpenAPI leg); a non-`/api` path that the project lists under `### API routes` (a native or compatibility endpoint such as a short-link redirect `GET /{slug}`) is an API-class route by that listing, compared with the router and the inventory, and with the OpenAPI leg only when it has an OpenAPI operation, while a project path listed under `### Page routes` is PAGE-class and a project path listed in neither fails the drift test; every other row (`/`, `/server/healthz` and its root alias `/healthz` (the alias of the frontend handler, never of the API one), the Swagger and GraphiQL pages, the admin pages, the preferences forms) is a PAGE-class route, compared with the router's registered routes and, when it renders a page, with the page registry (an action route that only changes state, such as `GET /server/preferences/sync/import`, is a route but not a page and is never in the page registry), and expected in NONE of the OpenAPI document. INTERNAL is a class of path, not a marker on each row: every path of the INTERNAL services (metrics with its `/metrics`, `/api/metrics` and versioned aliases, the `/debug/*` routes and the local-CLI control routes; the admin Tor and I2P routes (`…/network/tor`, `…/network/i2p`) are NOT internal, they are ordinary `api` routes with operator authentication; the INTERNAL rows of the PART 1 endpoint-pattern table) counts as a template route when it has a row, and the drift test expects it in the route table and in NONE of the OpenAPI document, llms.txt, GraphQL and MCP; an alias is its own row (a path cell never holds two paths); optional-segment brackets such as `/metrics[/{service}]` expand to two routes, the path without and the path with the bracketed segment. A `Web action` table of any feature contract (the Admin web actions, the user token actions, the organization actions, the moderation actions) is an inventory in this sense, while a pairing table headed `Backend API`/`Frontend` (the "Example - User Features" table) is descriptive and declares no route. A row in a fenced code block or in a table introduced as an illustrative example (for example the generic REST row `/api/{api_version}/{resource}`) is not a template route. `{api_version}` is the API version in use, `{admin_path}` the configured admin path, a representation suffix (`.txt`) of an inventoried route is the same handler and is not inventoried by itself, with ONE exception: `/api/{api_version}/server/healthz.txt` has its own methoded `GET` row (probes, the Makefile and the E2E suite call that exact path), so it is an API route like any other row, a leading `{base}` (the Scoped Agents API table only) is replaced by the Base Route of each enabled scope (admin always, user with PART 34, org with PART 35), any other `{name}` segment matches a path parameter. A row under a section marked OPTIONAL counts only when the project enables that feature (its `x-mounted-when` condition); root aliases are classified by the handler they invoke: `/healthz` is PAGE-class, while `/metrics` is INTERNAL; both are excluded from OpenAPI, and their mount condition is the `x-mounted-when` of the versioned API route they alias; a row whose description names its own condition (an alias that exists `when healthz.root.enabled is true`) is optional in the same way and carries that condition as its `x-mounted-when`. A row whose condition is IDEA.md (`only when IDEA.md defines organization billing`) is decided by the project's IDEA.md `### API routes` inventory: the route counts and must be mounted when that inventory lists it, and must not be mounted when it does not. The page lists of the `## Web Routes` inventory (its `Path`/`Route` tables without a method column) and the static-file lists are the one methodless exception, read exactly this way: a row whose description restricts its methods (logout's "POST only") or says it is not a page (the SAML ACS and SLO protocol endpoints) has exactly the methods it names and is not a page; every other row is a page implying `GET` and `HEAD`, any other method its description mentions (a form's `POST`) needs its own explicit-method row, and the drift check requires its path in RouteRegistry and its rendered-page metadata in PageRegistry. Position in the document never makes these rows optional: the `## Web Routes` and `## API Routes` inventories are the shared inventory of every project even where they sit inside an OPTIONAL PART, and only these subsections are conditional: `Users`, `Admin - User Invites` and `Admin - Moderation` / `Admin - Moderation Users` (only with multi-user, PART 34), `Orgs` and `Admin - Moderation Orgs` (only with organizations, PART 35), plus any row whose description names its own condition; the well-known support matrix follows the fixed method rule above. A methodless table is read only when it is a route table: a table of filesystem locations (a directory layout, the per-platform path tables, install and mount points; recognizable by a `Platform`, `OS`, `Placeholder`, `Gitignored`, `Present` or `Allowed` column, or by cells that begin with a directory placeholder such as `{config_dir}` or `{data_dir}`, with `~/` or `%`, or with an operating-system root such as `/etc`, `/var`, `/usr`, `/opt`, `/Library`, `/home`, `/srv`, `/run`, `/tmp` or `/data`) is not an inventory and is never compared with the RouteRegistry. A state-changing route never sits in a methodless table: it is an explicit-method row. Any additional method, including `POST`, is declared in an explicit-method inventory row. A table that writes the method inside the route cell (`GET /path`) instead of a method column illustrates the page/API pairing and is not an inventory: its routes are inventoried by the section tables that define them. The one exception is the `Web action` table of the HTML action registry (the "Admin web actions" table and the feature contracts' web-action tables), whose first cell is `POST /path` by design: it is read by its `Web action` header, each row is an explicit-method PAGE-class action route (a `POST`, never in the page registry and never in OpenAPI), and its paired-API cell is compared with the API inventory. A route table in any other form is not a route inventory: a new template route is added to AI.md in this form, and nothing is copied into a project |
 | **Match site theme** | Both UIs styled to match site theme (light/dark/auto) |
 | **Standardized locations** | ALWAYS `src/swagger/` and `src/graphql/` (NEVER in root `.`) |
 
@@ -29419,7 +29424,14 @@ No other stylesheet is written by hand: a project never adds a file per page. Th
 .filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .filter-bar-field { display: grid; gap: var(--space-1); }
 .result-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.result-list--grid { grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr)); }
+/* The column counts of the "List or results" row of "Page kinds and what each does at each size" are authoritative: one column at base and sm, then 2, 3 and 4; auto-fit would give two columns at sm */
+.result-list--grid { grid-template-columns: minmax(0, 1fr); }
+/* md */
+@media (min-width: 768px) { .result-list--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* lg */
+@media (min-width: 1024px) { .result-list--grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* xl */
+@media (min-width: 1280px) { .result-list--grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .result-item { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-4); background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .result-item:hover { border-color: var(--color-border-hover); }
 .result-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
@@ -38147,6 +38159,7 @@ Pages that live under a page of the table above. Every row is an HTML `GET` page
 
 | Route | Method | Page | Description |
 |-------|--------|------|-------------|
+| `/server/{admin_path}/logs/settings` | GET | Log Settings | The form of the `log.*` format keys and `log.syslog.*` ("Log settings, export, Fail2ban rules and format test"): a type dropdown per log kind limited to the kind's allowed types, the access-log `custom` field, the `compress` toggle, the syslog group and a test-format control; it posts to `POST /server/{admin_path}/logs/settings` and reads and writes through the `logs/settings` API |
 | `/server/{admin_path}/logs/security/fail2ban` | GET | Fail2ban Rules | A rendered page (never a file): the generated filter and jail files with Copy controls and links to the two downloads, and the line that the operator installs and enables them (the page changes nothing); `409` with the explanation when `log.security.type` is not `fail2ban` |
 | `/server/{admin_path}/logs/{type}` | GET | Log View | Newest-first entries of one log type, with the filters of the API route |
 | `/server/{admin_path}/security/reports/{tracking_id}` | GET | Report Detail | One security report (triage controls) |
@@ -39257,8 +39270,8 @@ Setup writes every choice to the file that supplies that key, which on a fresh i
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/{api_version}/server/{admin_path}/settings` | GET | Get server settings |
-| `/api/{api_version}/server/{admin_path}/settings` | PATCH | Update server settings |
+| `/api/{api_version}/server/{admin_path}/settings` | GET | Get server settings: `data` is `{ "settings": { ... }, "restart_required": [ ... ] }`. `settings` is the YAML nesting of the full keys of the General and Process tables of "Server Settings Field Definitions" and of no other key (`server.port` is `settings.server.port`, `server.mode` is `settings.server.mode`); each value has the type of its key in the "Configuration Key Reference" (`port` is the one-port or `"http,https"` string exactly as saved, the toggles are booleans). `restart_required` lists the full keys saved with a value the running process has not yet applied, the same list as `restart_reason` of the health response (empty when there is none) |
+| `/api/{api_version}/server/{admin_path}/settings` | PATCH | Update server settings: a partial body of the same nesting (`{ "server": { "mode": "debug" } }`); an omitted key is unchanged, an unknown or read-only key (`server.fqdn` is read-only) answers `422 VALIDATION_FAILED` naming it, an invalid value answers `422` naming the key, a body that is not valid JSON answers `400`, and a rejected body changes nothing. A valid write is saved atomically to the configuration and writes the audit event `config.updated` (the changed keys, never a secret). The `200` response is the same `data` as the GET after the change: a key that applies without a restart is live at once, and a changed key of the "What requires restart" list is saved but not yet applied, so it is listed in `restart_required` (the web form shows the restart warning for exactly those keys; the process keeps running with the old value until `POST .../restart` or the next start). The page form is `POST /server/{admin_path}/settings` |
 | `/api/{api_version}/server/{admin_path}/status` | GET | Server status (detailed) |
 | `/api/{api_version}/server/{admin_path}/stats` | GET | Statistics |
 | `/api/{api_version}/server/{admin_path}/restart` | POST | Restart server: body `{ "confirm": "RESTART" }` (the same typed word as the web form; anything else is `422`); answers `202` with the standard envelope `{ "ok": true, "data": { "restarting": true } }` and then exits for the service manager to restart it (exit `75`, "Restart support"); without a supervising service manager it answers `409 NO_SUPERVISOR` and does not exit; audit `server.restart_requested` |
@@ -39786,8 +39799,11 @@ Agents can belong to admin, user, or org scope. Same API pattern, different rout
 | `{base}/register` | POST | Agent | Agent self-registration (one-time) |
 | `{base}/heartbeat` | POST | Agent | Agent health check / keepalive |
 | `{base}/report` | POST | Agent | Submit collected data (project-specific) |
-| `{base}/{name}/tasks[/{id}]` | GET, POST, DELETE | Account | Queue, list and cancel tasks (`tasks` capability only, "Task Queue") |
-| `{base}/tasks/claim`, `{base}/tasks/{id}[/logs]` | POST, PATCH | Agent | Claim, update and log tasks (`tasks` capability only) |
+| `{base}/{name}/tasks` | GET, POST | Account | List and queue tasks (`tasks` capability only, "Task Queue") |
+| `{base}/{name}/tasks/{id}` | DELETE | Account | Cancel a task (`tasks` capability only) |
+| `{base}/tasks/claim` | POST | Agent | Claim tasks (`tasks` capability only) |
+| `{base}/tasks/{id}` | PATCH | Agent | Update a task (`tasks` capability only) |
+| `{base}/tasks/{id}/logs` | POST | Agent | Append task log data (`tasks` capability only) |
 | `{base}/channel` | GET | Agent | WebSocket upgrade (`stream` capability only) |
 | `{base}/policy` | GET | Agent | The signed instructions for this agent after `after_seq`, oldest first ("Server-to-Agent Instructions"); for every agent (a `send`-only agent has no instruction types and always gets an empty list) |
 | `{base}/agent/binaries/{project_name}-agent-{os}-{arch}` | GET | Agent | Download the agent binary for self-update ("Agent Auto-Update") |
@@ -43851,6 +43867,7 @@ groups:
     "ssl/"
   ],
   "source_driver": "sqlite",
+  "installation_fingerprint": "9f2c…",
   "encrypted": true,
   "encryption_method": "AES-256-GCM",
   "type": "full",
@@ -44096,7 +44113,7 @@ Every backup is verified **immediately after creation** - backups must be 100% w
 | Event | Description | Logged Data |
 |-------|-------------|-------------|
 | `backup.created` | Backup created and verified | Filename, size, encrypted, verification status, created by |
-| `backup.restored` | Backup restored | Filename, restored by |
+| `backup.restored` | Backup restored | Filename, restored by, `same` or `new` server |
 | `backup.deleted` | Backup deleted | Filename, deleted by |
 | `backup.delete_rejected` | Protected backup deletion rejected because retained incrementals depend on it | Backup ID, dependent incremental IDs, actor, reason |
 | `backup.failed` | Backup failed | Error message |
@@ -44306,7 +44323,7 @@ backup only: highest priority wins, and it consumes no monthly, weekly or daily 
 | **Order in the 02:00 run** | Daily incremental FIRST (previous full -> `T0`), then the new full at `T0`. An incremental taken after the new full would cover an empty interval, which is the bug this order prevents |
 | **Base** | The most recent full on disk before this run. Hourly incremental: the newest full (including today's). The daily and the hourly incremental coexist on disk (one of each, each replaced by its own task) and may name different fulls: the exemption from pruning applies to both bases |
 | **Cumulative** | An incremental holds EVERY change since its base's `snapshot_at`, not since the previous incremental; each new run replaces the old one |
-| **Manifest fields** | `manifest.json` of every archive: `type` (`full`/`incremental`), `snapshot_at` (UTC ISO 8601), `source_driver` (the database driver the server ran with when the archive was made: `sqlite`, `postgres`, `mysql`, `libsql` or `mssql`: the normalized driver of the database manager, so MySQL and MariaDB both write `mysql` and the configuration aliases never appear; in an encrypted archive it is inside the ciphertext and covered by the AES-GCM tag, in a plain one it is only as trustworthy as the file, so restore uses it ONLY to decide seeding, never to skip a check), `sha256`; incrementals add `base_backup` (file name), `base_sha256`, `deleted` (list of paths removed since the base) |
+| **Manifest fields** | `manifest.json` of every archive: `type` (`full`/`incremental`), `snapshot_at` (UTC ISO 8601), `source_driver` (the database driver the server ran with when the archive was made: `sqlite`, `postgres`, `mysql`, `libsql` or `mssql`: the normalized driver of the database manager, so MySQL and MariaDB both write `mysql` and the configuration aliases never appear; in an encrypted archive it is inside the ciphertext and covered by the AES-GCM tag, in a plain one it is only as trustworthy as the file, so restore uses it ONLY to decide seeding, never to skip a check), `installation_fingerprint` (the lowercase hex SHA-256 of the raw bytes of `security.encryption_key` of the server that made the archive: the identity of the installation, which reveals nothing of the key; in a plain archive it is only as trustworthy as the file, so it is used ONLY to choose between "Restore to same server" and "Restore to new server" below, never to skip a check), `sha256`; incrementals add `base_backup` (file name), `base_sha256`, `deleted` (list of paths removed since the base) |
 | **Changed-file detection** | Compare each file's size + mtime + SHA-256 against the base manifest's file list (the full's manifest lists `path`, `size`, `mtime` (Unix seconds) and `sha256` for every file). Changed or new files go in the archive, removed ones in `deleted` |
 | **Database** | A SQLite database that changed is stored whole in the incremental (no page-level delta) |
 | **Archive format** | Same `tar.gz[.enc]` and encryption as a full; contains only changed/new files plus `manifest.json` |
@@ -44445,6 +44462,8 @@ POST /api/{api_version}/server/{admin_path}/backup/restore
 | **Restore to new server** | Primary admin must re-authenticate |
 | **Version mismatch** | An older backup: the warning of "Version policy" is shown before confirmation and schema updates are applied at start; a newer backup is refused |
 | **Restore while serving (WebUI and API)** | The server verifies the archive, enters `maintenance` (requests get `503`, health reports it), stops its scheduler and writers, runs the same restore flow as `--maintenance restore`, then restarts itself in place (the update-restart mechanism); the request that started it answers `202` (the API with the standard envelope; the WebUI form with a rendered "Restoring" page that reloads itself with `<meta http-equiv="refresh">` until the restarted server answers, so it needs no JavaScript and the generic `303` rule of the admin web actions does not apply to it). It needs the same admin authority as any admin mutation plus a typed confirmation. `--maintenance restore` is the offline form: it runs with the server stopped |
+
+**Same server or new server (one durable criterion).** The restore computes the SHA-256 of the TARGET's current `security.encryption_key` (the value in `{config_dir}/secrets.yml` before anything is overwritten) and compares it in constant time with `installation_fingerprint` of the archive's manifest. They are EQUAL: the restore is to the same server (the target descends from the installation that made the archive) and overwrites its state without the re-authentication marker. They DIFFER, the target has no key (a fresh install or an empty data directory), or the archive has no `installation_fingerprint` (an archive made before the field existed): the restore is to a NEW server and writes the `recovery:restore:` marker of "Primary Admin Re-Setup on Restore". The choice is never asked of the operator and no flag changes it, so a restore can never be made to skip verification on a host that is not the original; a rotated `security.encryption_key` also makes older archives restore as a new server, which only adds the verification. `server.token` plays no part in the choice: the archive carries it blanked, so a restore keeps the target's own token, and when the target has none (the case that regenerated it) a new one is generated before serving and printed once ("Backup" row of the secrets table); the marker is written in either case and its token is the separate setup token, never `server.token`. The verification result and the choice appear in the restore output and the audit event `backup.restored`, whose details name `same` or `new`.
 
 **Quiescence and failure of a restore while serving.** The writers are every component that writes durable state: mutating HTTP handlers, the scheduler and its tasks (the backup task and the update check included), the background workers (outbox drain, webhook and mail delivery, mirror sync, and in Cluster Mode the heartbeat and config-sync writers). The order is fixed: (1) enter `maintenance` (mutating requests answer `503`); (2) stop the scheduler and every worker and drain in-flight requests and transactions as step 2c of the graceful shutdown does (PART 8, "Shutdown Flow", bounded by the shutdown timeout), without closing the listener or the database; (3) when a writer is still running after the shutdown timeout, the restore does not start: nothing was changed, the server leaves `maintenance` and the request answers `409` naming the writer; (4) only then are live files and databases replaced. A restore that fails before step 4 changes nothing. A restore that fails after the first live file was touched leaves the server stopped in `maintenance` with every writer stopped: it keeps answering `503`, health reports `maintenance`, ONE ERROR names the failed step, and it never restarts into normal service or resumes writes against a mixed state; the operator runs `--maintenance restore` offline, with the same or another archive.
 
@@ -47262,7 +47281,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 7. Enforces 60% line coverage via `cargo llvm-cov`
 8. Container removed after completion (`--rm`)
 9. Then runs `./tests/run_tests.sh` (the basic tier of Phase 2): it builds the local-platform debug binaries and checks that the server starts without errors and that `--help`, `--version` and the CLI work
-10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only jobs (license check, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
+10. A green `make test` proves the code-quality gates CI runs (vet, static analysis, vulnerability and shell checks, tests, coverage) for the same commit. The CI-only checks (the license check, which is its own workflow `licenses.yml` of "Automated License Checking" and not a job of `ci.yml`, secret scan, workflow policy, image scan, browser E2E) are not part of `make test`: each has its own local command (PART 28 and the testing part), and the pre-commit gate tests the tree being committed (uncommitted changes outside the commit are stashed, or a clean checkout of the commit is used), never a working tree that CI cannot see
 
 **Test host and static linking.** The `casjaysdev/rust` image's host is `x86_64-unknown-linux-musl`, and a static-linked host cannot build proc-macro crates (`askama_derive`, `thiserror`, `serde_derive`, ...): Cargo stops with "cannot produce proc-macro for `...` as the target `x86_64-unknown-linux-musl` does not support these crate types". So `+crt-static` is NEVER set through `RUSTFLAGS`, `[build] rustflags` or a `[target.*]` entry that a command without `--target` reads; the unit-test commands (`cargo test`, `cargo clippy`, `cargo llvm-cov`) run with no static flag and no `--target`, which builds and runs the tests on the image's host (dynamic musl). The static flag belongs to the release and cross builds only: it lives in `.cargo/release-paths.toml`, which only a release command loads, and that command names `--target`, which keeps build scripts and proc-macros out of its reach, and the artifact is then checked static (`file`/`ldd`) as the build steps require. Verified in the image: a crate using `askama` tests green with no flag, fails with the error above under `RUSTFLAGS="-C target-feature=+crt-static"`, and builds and tests green with `--target x86_64-unknown-linux-musl` plus the flag given by `--config`; the same flag read from the `[target.x86_64-unknown-linux-musl]` table of `.cargo/release-paths.toml` reaches rustc together with the path remapping for the release command and is absent from a plain `cargo build`. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build on that dynamic host, so a rule such as "every crate compiles with `--target x86_64-unknown-linux-musl`" covers only the code that ships in the binary.
 
@@ -49293,9 +49312,9 @@ networks:
 
 **Note:** By default Rust projects have no `build-toolchain.yml` or `docker/Dockerfile.build`. CI jobs use `container: image: casjaysdev/rust:latest` directly — no `ensure-build-image` gate, no toolchain image build step. A genuine custom need is the only exception, and then `Dockerfile.build` MUST be `FROM casjaysdev/rust:latest` with the standard toolchain workflow pattern.
 
-**Branch push auto-cancel policy:** Any workflow triggered by pushes to `main` MUST use workflow concurrency to cancel older in-progress runs for the same ref. This applies to branch-based CI (for example `devel.yml`, `docker.yml`, and any project-specific branch-push workflow; `release.yml` and `beta.yml` run on tags and need none).
+**Branch push auto-cancel policy:** Any workflow triggered by pushes to `main` MUST use workflow concurrency to cancel older in-progress runs for the same ref. This applies to branch-based CI (for example `devel.yml`, `docker.yml`, and any project-specific branch-push workflow; `release.yml` and `beta.yml` run on tags and follow the tag policy below, not this one).
 
-**Tag release auto-cancel policy:** Tag-only release workflows like `release.yml` MUST also use workflow concurrency, but only per exact tag ref. A newer run for `refs/tags/v1.2.3` should cancel the older `refs/tags/v1.2.3` run. A run for `v1.2.4` must NOT cancel `v1.2.3`.
+**Tag release auto-cancel policy:** Tag-only release workflows like `release.yml` and `beta.yml` MUST also use workflow concurrency, but only per exact tag ref. A newer run for `refs/tags/v1.2.3` should cancel the older `refs/tags/v1.2.3` run. A run for `v1.2.4` must NOT cancel `v1.2.3`.
 
 **Pull requests and merges:** a pull request (from a fork or a bot branch, the only kind there is) with code or non-documentation changes runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy); markdown-only/documentation-only PRs are filtered and start no workflow — it never publishes an image or a release, and a fork PR receives no secrets. Merging into `main` is simply a push to that branch, so code-changing merges trigger `ci.yml`, `devel.yml` (the rolling `devel` release) and `docker.yml` (the `{commit_id}` image and the `:devel` image). A beta is a pushed `-beta` tag (`YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta`, created by the maintainer), a stable release is a pushed `MAJOR.MINOR.PATCH` tag with or without a leading `v` or `V`, and neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other.
 
@@ -49370,6 +49389,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
 
+  shell-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
+
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
@@ -49393,7 +49422,7 @@ jobs:
 
   build:
     if: github.event_name != 'schedule'
-    needs: [lint, test]
+    needs: [lint, shell-lint, test]
     runs-on: ubuntu-26.04
     container:
       image: casjaysdev/rust:latest
@@ -50805,6 +50834,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
 
+  shell-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
+
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
@@ -50828,7 +50867,7 @@ jobs:
 
   build:
     if: github.event_name != 'schedule'
-    needs: [lint, test]
+    needs: [lint, shell-lint, test]
     runs-on: ubuntu-26.04
     container:
       image: casjaysdev/rust:latest
@@ -51565,10 +51604,10 @@ jobs:
         run: |
           # Use Gitea API to delete previous devel release
           curl -X DELETE \
-            -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases/tags/devel" || true
           curl -X DELETE \
-            -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/tags/devel" || true
 
       - name: Create Release
@@ -52091,20 +52130,20 @@ jobs:
 
 ## Variable Mapping (GitHub → Gitea → Forgejo)
 
-| Use in every workflow | Gitea alias | Forgejo alias | Description |
+| Use in every workflow | Gitea alias (never used) | Forgejo alias (never used) | Description |
 |--------|-------|---------|-------------|
 | `${{ github.* }}` | `${{ gitea.* }}` | `${{ forgejo.* }}`, `${{ forge.* }}` | Context variables |
 | `GITHUB_ENV` | `GITEA_ENV` | `FORGEJO_ENV` | Environment file |
 | `GITHUB_OUTPUT` | `GITEA_OUTPUT` | `FORGEJO_OUTPUT` | Output file |
 | `GITHUB_REF_NAME` | `GITEA_REF_NAME` | `FORGEJO_REF_NAME` | Reference name |
-| `secrets.GITHUB_TOKEN` | `secrets.GITEA_TOKEN` | `secrets.FORGEJO_TOKEN` | Job token |
+| `secrets.GITHUB_TOKEN` | same name (`GITEA_TOKEN` is not set by the runner) | same name (`FORGEJO_TOKEN` is not set by the runner) | Job token |
 
-**Note:** the alias columns are for reading an existing workflow. A template never uses them: an alias exists on its own provider only, and `act` rejects it.
+**Note:** every template workflow, the Gitea and Forgejo ones included, uses the first column only: `${{ github.* }}` for every repository, server and actor URL (the `DOCS_URL` fallback and the registry host included) and `GITHUB_*` for the environment. The alias columns exist only to read a workflow written for another provider: an alias exists on its own provider only, and `act` rejects it.
 
 **Notes:**
 - Most GitHub Actions work on Gitea/Forgejo with minimal changes
-- Use `secrets.GITEA_TOKEN` or `secrets.FORGEJO_TOKEN` for API calls (releases, commit status)
-- The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names must not start with `GITEA_` or `GITHUB_`
+- Use `secrets.GITHUB_TOKEN` for API calls (releases, commit status): the Gitea and Forgejo runners set it, and no template uses a `GITEA_TOKEN` or `FORGEJO_TOKEN` alias
+- The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names the project defines must not start with `GITEA_` or `GITHUB_` (the runner-provided `GITHUB_TOKEN`, `GITHUB_ENV` and the like are not project-defined and are used as they are)
 - Every publishing workflow also pushes the same tags to a third-party registry when `DOCKER_USERNAME` is set: host `DOCKER_REGISTRY` (default `docker.io`), namespace `DOCKER_ORG` falling back to `DOCKER_USERNAME`, and the secret `DOCKER_TOKEN`. On GitHub, Gitea and Forgejo the names are repository or organization variables plus the secret; on GitLab they are CI/CD variables; on Jenkins `DOCKER_USERNAME`, `DOCKER_REGISTRY` and `DOCKER_ORG` are environment values and the token is a Secret text credential whose ID in the credentials store is `DOCKER_TOKEN`, bound with `withCredentials` to the `DOCKER_TOKEN` variable. Without `DOCKER_USERNAME` these steps are skipped.
 - Works with gitea.com, self-hosted Gitea, and self-hosted Forgejo
 - Container registry auto-detected from server URL (e.g., `git.example.com/owner/repo`)
@@ -52203,7 +52242,17 @@ lint:
   <<: *rust-build
   stage: lint
   script:
+    - cargo fmt --check
     - cargo clippy -- -D warnings
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+
+# shellcheck and shfmt are in the Go image, not the Rust one
+shell-lint:
+  image: casjaysdev/go:latest
+  stage: lint
+  script:
+    - if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
 
@@ -52230,7 +52279,7 @@ workflow-policy:
   image: $BUILD_IMAGE
   script:
     - |
-      bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+      bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
       if [ -n "$bad" ]; then echo "unpinned actions found:"; echo "$bad"; exit 1; fi
       files=$(ls .gitlab-ci.yml .gitlab/*.yml 2>/dev/null || true)
       bad=$(awk '
@@ -53694,6 +53743,12 @@ pipeline {
                         -w /app \
                         casjaysdev/rust:latest \
                         sh -c 'cargo fmt --check && cargo clippy -- -D warnings'
+                    docker run --rm \
+                        --name "${PROJECT_NAME}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+                        -v ${WORKSPACE}:/app \
+                        -w /app \
+                        casjaysdev/go:latest \
+                        sh -c 'if ls tests/*.sh >/dev/null 2>&1; then shellcheck tests/*.sh && shfmt -d -i 2 -ci tests/*.sh; fi'
                 '''
             }
         }
@@ -53742,7 +53797,7 @@ pipeline {
                     agent { label 'amd64' }
                     steps {
                         sh '''
-                            bad=$(grep -RnE '^[[:space:]]*uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+                            bad=$(grep -RnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/ .gitea/ .forgejo/ 2>/dev/null | grep -vE '@[0-9a-f]{40}([[:space:]]|$)|uses:[[:space:]]*[.]/' || true)
                             if [ -n "$bad" ]; then echo "unpinned actions found:"; echo "$bad"; exit 1; fi
                             bad=$(awk '
                               BEGIN { bs = sprintf("%c", 92) }
@@ -53751,7 +53806,7 @@ pipeline {
                                 n = split(line, t, /[[:space:]]+/)
                                 for (i = 1; i <= n; i++) {
                                   r = t[i]; gsub("[^-A-Za-z0-9._/:@$]", "", r)
-                                  if (r ~ "^[a-z0-9][a-z0-9._-]*([/][a-z0-9][a-z0-9._-]*)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$" && r ~ "[/:]" && r !~ "@sha256:" && r != "casjaysdev/rust:latest" && r != "casjaysdev/go:latest") print FILENAME ":" FNR ": " r
+                                  if (r ~ "^[a-z0-9][a-z0-9._-]*([/][a-z0-9][a-z0-9._-]*)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]+)?$" && r ~ "[/:]" && r !~ "@sha256:" && r != "casjaysdev/rust:latest" && r != "casjaysdev/go:latest" && r !~ "^local/") print FILENAME ":" FNR ": " r
                                 }
                               }
                             ' Jenkinsfile)
@@ -56213,7 +56268,7 @@ echo "VM tests completed successfully ($MODES on $BACKEND)"
 
 #### tests/run_tests.sh
 
-**Purpose:** Runs the basic tier: `tests/docker.sh`. `tests/incus.sh` (the whole app), `tests/virt.sh` (a clean OS) and `tests/e2e.sh` (the browser) are never started automatically; a developer runs them explicitly. Docker is required, because every test script builds with `casjaysdev/{lang}:latest` in Docker: without it the script exits `69` with the reason on stderr (there is no Incus fallback, `tests/incus.sh` builds with Docker too)
+**Purpose:** Runs the basic tier: `tests/docker.sh`. `make test` starts it as the last step of the commit gate, and a developer can also run it directly. `tests/incus.sh` (the whole app), `tests/virt.sh` (a clean OS) and `tests/e2e.sh` (the browser) are never started automatically; a developer runs them explicitly. Docker is required, because every test script builds with `casjaysdev/{lang}:latest` in Docker: without it the script exits `69` with the reason on stderr (there is no Incus fallback, `tests/incus.sh` builds with Docker too)
 
 ```bash
 #!/usr/bin/env bash
@@ -60923,9 +60978,8 @@ Because the PROXY header is sent on every connection, the `HiddenServicePort` ta
 ```toml
 [dependencies]
 # HTTP client with SOCKS5 proxy support for Tor outbound
-reqwest = { version = "0.13", default-features = false, features = ["json", "socks", "rustls-no-provider"] }
-# Mozilla root certificates for tls_certs_only
-webpki-root-certs = "1"
+# reqwest 0.12: 0.13 verifies through the platform verifier, which links Apple frameworks that the macOS cross build has no SDK for
+reqwest = { version = "0.12", default-features = false, features = ["json", "socks", "rustls-tls-webpki-roots-no-provider"] }
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 # Structured logging
@@ -62121,15 +62175,29 @@ fn provider_name(p: I2PProvider) -> &'static str {
 `i2pd.conf` is derived state, regenerated on every startup. The destination identity persists in `site-keys.dat` (written by the app), NOT in `i2pd.conf`, so overwriting it is always safe. Content: see "I2P Provider Contract".
 
 ```rust
+/// The packaged reseed trust directories; the first that exists is used.
+const I2P_CERTS_DIRS: [&str; 3] = [
+    "/usr/share/i2pd/certificates",
+    "/var/lib/i2pd/certificates",
+    "/usr/local/share/i2pd/certificates",
+];
+
+/// Returns the first packaged reseed certificates directory, or None when none exists.
+fn find_i2p_certs_dir() -> Option<PathBuf> {
+    I2P_CERTS_DIRS.iter().map(PathBuf::from).find(|dir| dir.is_dir())
+}
+
 /// Renders the dedicated i2pd.conf: SAM on a private loopback port, every other
-/// service disabled, no transit, no floodfill.
-pub fn get_i2pd_conf(sam_port: u16, log_path: &Path) -> String {
+/// service disabled, no transit, no floodfill, reseed trust from certs_dir
+/// (read-only: the app never copies or edits the packaged certificates).
+pub fn get_i2pd_conf(sam_port: u16, log_path: &Path, certs_dir: &Path) -> String {
     format!(
         "daemon = false\n\
          ipv4 = true\n\
          ipv6 = false\n\
          notransit = true\n\
          floodfill = false\n\
+         certsdir = {certs}\n\
          log = file\n\
          logfile = {log}\n\
          loglevel = warn\n\
@@ -62142,6 +62210,7 @@ pub fn get_i2pd_conf(sam_port: u16, log_path: &Path) -> String {
          [i2cp]\nenabled = false\n\
          [i2pcontrol]\nenabled = false\n\
          [upnp]\nenabled = false\n",
+        certs = certs_dir.display(),
         log = log_path.display(),
         port = sam_port,
     )
@@ -62166,8 +62235,17 @@ async fn start_i2pd(
     // A previous server run may have left its i2pd behind (SIGKILL, power loss)
     reap_stale_i2pd(&pid_path, binary)?;
 
+    // Without the packaged reseed certificates i2pd cannot verify a reseed: the I2P check
+    // reports unavailable and the reason is logged, and no i2pd.conf is written or started
+    let certs_dir = find_i2p_certs_dir().ok_or_else(|| {
+        AppError::Internal(format!(
+            "no i2pd reseed certificates directory found ({}): I2P is unavailable",
+            I2P_CERTS_DIRS.join(", ")
+        ))
+    })?;
+
     let sam_port = get_random_available_port();
-    update_i2p_conf(&conf_path, get_i2pd_conf(sam_port, &log_dir.join("i2pd.log")).as_bytes())?;
+    update_i2p_conf(&conf_path, get_i2pd_conf(sam_port, &log_dir.join("i2pd.log"), &certs_dir).as_bytes())?;
     // Empty tunnel definitions: nothing but our SAM session may exist
     update_i2p_conf(&tun_conf, b"")?;
     fs::create_dir_all(&tun_dir)?;
@@ -64945,11 +65023,11 @@ fn resolve_yaml_extension(path: &Path) -> PathBuf {
 
 | Key | Default | Flag | Environment | Description |
 |-----|---------|------|-------------|-------------|
-| `server.primary` | `""` | `--server` | `{PROJECT_NAME}_SERVER_PRIMARY`, `DOMAIN` + `PORT` | The server URL ("Server Address Resolution"); the flag saves it only while the key is empty |
+| `server.primary` | `""` | `--server` | `{PROJECT_NAME}_SERVER_PRIMARY`, `DOMAIN` + `PORT` | The server URL ("Server Address Resolution"); the flag saves it only while the key is empty or invalid ("Server Address Resolution") |
 | `server.api_version` | `v1` | - | - | API version prefix; must match the server |
 | `server.admin_path` | `administration` | - | - | Admin path; must match the server |
 | `server.timeout` | `30s` | - | `{PROJECT_NAME}_SERVER_TIMEOUT` | Request timeout |
-| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); never a non-idempotent `POST` |
+| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); a non-idempotent `POST` only when it provably never reached the peer (DNS failure, connection refused, TLS failure before the request is written) |
 | `server.retry_delay` | `1s` | - | - | Base of the exponential backoff: the wait before retry n is the delay times 2^(n-1), capped at 30 seconds, with jitter; a `Retry-After` header wins ("Retry scope", PART 9) |
 | `server.cluster` | `[]` | - | - | Cluster URLs read from the health response; written by the client, never by hand ("CLI Cluster Failover") |
 | `auth.token` | `""` | `--token` | `{PROJECT_NAME}_TOKEN`, `TOKEN` | API token; the flag saves it only under "Token validity and replacement" ("Authentication"), and an environment token is never saved |
@@ -65355,7 +65433,7 @@ update:
 | `--version` | `-v` | - | Stdout, exit `0`; never opens the TUI |
 | `--shell completions [SHELL]` | - | - | Prints the completion script |
 | `--shell init [SHELL]` | - | - | Prints the eval-ready wrapper |
-| `--server URL` | - | `server.primary` | One run; saved only while the key is empty |
+| `--server URL` | - | `server.primary` | One run; saved only while the key is empty or invalid |
 | `--token TOKEN` | - | `auth.token` | One run; saved only under "Token validity and replacement" ("Authentication") |
 | `--token-file FILE` | - | `auth.token_file` | One run; never saved |
 | `--user NAME` | - | - | Target user or org (`@user`, `+org`, or a bare name tried as user, then org); one run |
@@ -65815,14 +65893,14 @@ pub fn build_api_url(
 ) -> Result<String, url::ParseError> {
     let mut u = Url::parse(base_url)?;
 
-    // Build path with encoded parameters
+    // Build path with encoded parameters; set_path keeps an existing %XX as is, so a % is never escaped twice
     let mut encoded_path = path.to_string();
     if let Some(params) = path_params {
         for (key, value) in params {
             let placeholder = format!("{{{}}}", key);
             encoded_path = encoded_path.replace(
                 &placeholder,
-                &urlencoding::encode(value),
+                &encode_path_segment(value),
             );
         }
     }
@@ -65866,17 +65944,20 @@ pub fn build_query_string(params: &HashMap<&str, &str>) -> String {
 ### Usage Examples
 
 ```rust
+// The routes in these examples are illustrative: a project uses its own routes from IDEA.md
+// (regular-user routes exist only when the project defines them, PART 34)
+
 // NEVER do this - injection vulnerability!
-let bad_url = format!("{}/api/{api_version}/users/{}/pastes", server_url, username);
+let bad_url = format!("{}/api/{}/pastes/{}", server_url, api_version, id);
 
 // ALWAYS do this - properly encoded
 // api_version is server.api_version of cli.yml or agent.yml
 let mut path_params = HashMap::new();
 path_params.insert("api_version", api_version.as_str());
-path_params.insert("username", username.as_str());
+path_params.insert("id", id.as_str());
 let good_url = build_api_url(
     &server_url,
-    "/api/{api_version}/users/{username}/pastes",
+    "/api/{api_version}/pastes/{id}",
     Some(&path_params),
     None,
 )?;
@@ -65897,9 +65978,9 @@ let search_url = build_api_url(
 
 // For single segments
 let path = format!(
-    "/api/{}/users/{}/pastes",
+    "/api/{}/pastes/{}",
     encode_path_segment(&api_version),
-    encode_path_segment(&username)
+    encode_path_segment(&id)
 );
 ```
 
@@ -65930,11 +66011,14 @@ let path = format!(
 
 ### API Client Implementation
 
+The routes below are illustrative; a project replaces them with its own. `get_user_agent` is the function under "Implementation" above, `ApiResponse` and `parse_api_response` are the struct and parser under "Universal API response parser", and `ApiError` is the client's error enum with `Http(reqwest::Error)`, `Url(url::ParseError)`, `Method(http::method::InvalidMethod)` and `Parse(serde_json::Error)` variants, each with a `From` conversion so `?` works.
+
 ```rust
 // src/client/api/client.rs
 use std::collections::HashMap;
-use reqwest::{Client, Response};
-use crate::common::urlutil::{build_api_url, encode_path_segment};
+use reqwest::Client;
+use crate::client::api::{parse_api_response, ApiError, ApiResponse};
+use crate::common::urlutil::build_api_url;
 
 pub struct ApiClient {
     base_url: String,
@@ -65962,19 +66046,19 @@ impl ApiClient {
         }
     }
 
-    // get_user_resource fetches a user's resource with proper URL encoding
-    pub async fn get_user_resource(
+    // get_resource fetches one resource by id with proper URL encoding
+    pub async fn get_resource(
         &self,
-        username: &str,
-        resource_type: &str,
+        resource: &str,
+        id: &str,
     ) -> Result<ApiResponse, ApiError> {
         let mut path_params = HashMap::new();
         path_params.insert("api_version", self.api_version.as_str());
-        path_params.insert("username", username);
-        path_params.insert("resource", resource_type);
+        path_params.insert("resource", resource);
+        path_params.insert("id", id);
         let api_url = build_api_url(
             &self.base_url,
-            "/api/{api_version}/users/{username}/{resource}",
+            "/api/{api_version}/{resource}/{id}",
             Some(&path_params),
             None,
         )?;
@@ -66029,7 +66113,8 @@ impl ApiClient {
         }
 
         let resp = req.send().await.map_err(ApiError::Http)?;
-        parse_api_response(resp).await
+        let raw = resp.bytes().await.map_err(ApiError::Http)?;
+        parse_api_response(&raw).map_err(ApiError::Parse)
     }
 }
 ```
@@ -67335,7 +67420,7 @@ pub fn generate_agent_token(scope: AgentScope) -> String {
 | `server.api_version` | `v1` | - | - | API version prefix; must match the server |
 | `server.admin_path` | `administration` | - | - | Admin path; must match the server |
 | `server.timeout` | `30s` | - | - | Request timeout |
-| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); never a non-idempotent `POST` |
+| `server.retry` | `3` | - | - | Retries after the first attempt (`3` means at most 4 attempts) of an idempotent request that failed with a network error or `408`, `429`, `502`, `503`, `504` ("Retry scope", PART 9); a non-idempotent `POST` only when it provably never reached the peer (DNS failure, connection refused, TLS failure before the request is written) |
 | `server.retry_delay` | `5s` | - | - | Base of the exponential backoff: the wait before retry n is the delay times 2^(n-1), capped at 30 seconds, with jitter; a `Retry-After` header wins ("Retry scope", PART 9) |
 | `server.reconnect_delay` | `10s` | - | - | Delay before a reconnect attempt |
 | `server.cluster` | `[]` | - | - | Cluster URLs from the health response; written by the agent, never by hand ("Agent Cluster Failover") |
@@ -69713,7 +69798,7 @@ A provider whose `backchannel_logout` is turned on after users signed in has `NU
 
 SAML is a browser protocol; API clients cannot complete it headlessly. The API flow bridges to the system browser:
 
-The routes are in the Auth API table and the exact steps are under "SAML API-mode (native/JSON client) flow" there: `GET /api/{api_version}/server/auth/saml/{provider}` returns `{ redirect_url, request_id }`, the browser completes the login at the ACS endpoint, and the client then polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` (plus the one-time `code` when it captured the deep link): `202` while pending, `200` with the session token (or a 2FA challenge) once the ACS step completed, `410` once `request_id` expires. A new account completes the first-login username confirmation in the browser before the `code` is minted.
+The routes are in the Auth API table and the exact steps are under "SAML API-mode (native/JSON client) flow" there: `GET /api/{api_version}/server/auth/saml/{provider}` returns `{ redirect_url, request_id }`, the browser completes the login at the ACS endpoint, and the client then polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone: `202` while pending, `200` with the session token (or a 2FA challenge) once the ACS step completed, `410` once `request_id` expires. A new account completes the first-login username confirmation in the browser before the `code` is minted.
 
 ## Configuration
 
@@ -70870,19 +70955,19 @@ Organizations - only for projects with multi-user collaboration.
 
 1. Client calls `GET /api/{api_version}/server/auth/oidc/{provider}` and receives `{ redirect_url, request_id }`. The server creates the transaction `request_id` holding `state`, `nonce` and the PKCE `code_verifier` (S256 challenge in the URL), and sets the provider `redirect_uri` to the browser callback `/server/auth/oidc/{provider}/callback`.
 2. Client opens `redirect_url` in the system browser; the user authenticates at the provider.
-3. The provider redirects the browser to `/server/auth/oidc/{provider}/callback`. The server matches `state` to the transaction, exchanges the authorization code with the held `code_verifier`, validates the ID token (`nonce`, issuer, audience), resolves the identity and applies the mapping rules. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first. Only once the account exists does the server mint a one-time `code` stored on the transaction. The browser shows a "you may return to the app" page (and, where supported, a deep link carrying the `code`).
-4. Client calls `POST /api/{api_version}/server/auth/oidc/{provider}/callback` with `{ request_id }` (and the `code` if it captured the deep link). It returns `202 pending` until step 3 has completed, then `200` with the session token (or the 2FA challenge, matching the login response shape).
-5. `request_id` is a 256-bit random secret returned only to the client that began the login, so holding it is the binding: the exchange requires it, and the `code` (when the client captured a deep link) is an additional proof, never a substitute; with no deep link the client simply polls with `request_id`. The transaction, `state` and `code` are single-use and expire after 5 minutes by default; a replayed or mismatched `request_id`, `state` or `code` returns `400 INVALID_REQUEST` and ends the transaction.
+3. The provider redirects the browser to `/server/auth/oidc/{provider}/callback`. The server matches `state` to the transaction, exchanges the authorization code with the held `code_verifier`, validates the ID token (`nonce`, issuer, audience), resolves the identity and applies the mapping rules. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first. Only once the account exists does the server mint a one-time `code` stored on the transaction. The browser shows a "you may return to the app" page; it carries no code and no deep link.
+4. Client calls `POST /api/{api_version}/server/auth/oidc/{provider}/callback` with `{ request_id }` alone. It returns `202 pending` until step 3 has completed, then `200` with the session token (or the 2FA challenge, matching the login response shape).
+5. `request_id` is a 256-bit random secret returned only to the client that began the login, so holding it is the binding: the exchange requires it, and polling with `request_id` is the one supported handoff: the server defines no callback URI, no client registration and no deep link, and the one-time `code` is stored server-side as its SHA-256 hash and never leaves the server. The transaction, `state` and `code` are single-use and expire after 5 minutes by default; a replayed or mismatched `request_id`, `state` or `code` returns `400 INVALID_REQUEST` and ends the transaction.
 
 **SAML API-mode (native/JSON client) flow:** SAML is inherently a browser redirect + POST-binding protocol, so a native client cannot receive the assertion directly. The API flow bridges this the same way it does for OIDC (get URL → exchange), but the exchange is decoupled because the assertion lands in the browser, not the client:
 
 1. Client calls `GET /api/{api_version}/server/auth/saml/{provider}` and receives `{ redirect_url, request_id }`. The `redirect_url` embeds the AuthnRequest and a server-generated `RelayState` bound to `request_id`.
 2. Client opens `redirect_url` in the system browser. The user authenticates at the IdP.
-3. The IdP POSTs the SAMLResponse to the SP browser endpoint `/server/auth/saml/{provider}/acs`. The SP validates the assertion, resolves the identity, and stores a short-lived one-time `code` keyed by `request_id`/`RelayState`. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first; the `code` is only minted once the account exists. The browser shows a "you may return to the app" success page (and, where supported, a deep link carrying the `code`).
-4. Client polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` (and the `code` if it captured the deep link). It returns `202 pending` until the ACS callback has completed, then `200` with the session token (or a 2FA challenge, matching the login response shape).
+3. The IdP POSTs the SAMLResponse to the SP browser endpoint `/server/auth/saml/{provider}/acs`. The SP validates the assertion, resolves the identity, and stores a short-lived one-time `code` keyed by `request_id`/`RelayState`. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first; the `code` is only minted once the account exists. The browser shows a "you may return to the app" success page; it carries no code and no deep link.
+4. Client polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone. It returns `202 pending` until the ACS callback has completed, then `200` with the session token (or a 2FA challenge, matching the login response shape).
 5. `request_id`/`code` are single-use, bound to the originating client, and expire after a short window (default 5m) to prevent interception or replay.
 
-**LDAP API-mode onboarding handoff.** A returning LDAP user is answered by the credential `POST` alone. When the login succeeds for a NEW external account that needs the first-login username confirmation, `POST /api/{api_version}/server/auth/ldap/{provider}` has already verified the credentials, so it creates a short-lived transaction (5 minutes, single-use) and answers `202 { "status": "username_required", "request_id": "…", "redirect_url": "{origin}/server/auth/external/username?request_id=…" }` instead of a token; no account exists yet and the password is never stored. The client opens `redirect_url` in the system browser, the server binds the transaction to the browser's pre-auth session cookie and answers `303` to the same page without the query (so `request_id` does not stay in a URL), and the user confirms or edits the username there ("Username Resolution"). Only once the account exists does the server mint the one-time `code`; the client calls `POST /api/{api_version}/server/auth/ldap/{provider}/exchange` with `{ "request_id": "…" }` (and the `code` when it captured a deep link), which returns `202 pending` until the browser step has completed and then `200` with the session token (or the 2FA challenge, matching the login response shape). `request_id` is a 256-bit secret returned only to the client that logged in, so holding it is the binding; a replayed, expired or mismatched `request_id` or `code` returns `400 INVALID_REQUEST` and ends the transaction.
+**LDAP API-mode onboarding handoff.** A returning LDAP user is answered by the credential `POST` alone. When the login succeeds for a NEW external account that needs the first-login username confirmation, `POST /api/{api_version}/server/auth/ldap/{provider}` has already verified the credentials, so it creates a short-lived transaction (5 minutes, single-use) and answers `202 { "status": "username_required", "request_id": "…", "redirect_url": "{origin}/server/auth/external/username?request_id=…" }` instead of a token; no account exists yet and the password is never stored. The client opens `redirect_url` in the system browser, the server binds the transaction to the browser's pre-auth session cookie and answers `303` to the same page without the query (so `request_id` does not stay in a URL), and the user confirms or edits the username there ("Username Resolution"). Only once the account exists does the server mint the one-time `code`; the client calls `POST /api/{api_version}/server/auth/ldap/{provider}/exchange` with `{ "request_id": "…" }` alone, which returns `202 pending` until the browser step has completed and then `200` with the session token (or the 2FA challenge, matching the login response shape). `request_id` is a 256-bit secret returned only to the client that logged in, so holding it is the binding; a replayed, expired or mismatched `request_id` returns `400 INVALID_REQUEST` and ends the transaction.
 
 ### Users (`/api/{api_version}/users/`)
 
@@ -74845,7 +74930,7 @@ maintainer_email: jane@example.com
 **Rust Cache (one shared cache per project):**
 ```makefile
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
-PROJECT_TMP_DIR := $(TMP_ROOT)/$(PROJECTORG)/$(INTERNAL_NAME)
+PROJECT_TMP_DIR := $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 CARGO_CACHE ?= $(PROJECT_TMP_DIR)/rust/cargo
 CARGO_TARGET ?= $(PROJECT_TMP_DIR)/rust/target
 ```
