@@ -1,7 +1,8 @@
 # =============================================================================
 # Build Stage - Compile Rust binary
 # =============================================================================
-FROM casjaysdev/rust:latest AS builder
+# Build natively and cross-compile: an emulated builder cannot link proc-macros
+FROM --platform=$BUILDPLATFORM casjaysdev/rust:latest AS builder
 
 # Install git and bash (git: required for cargo fetch; bash: for build scripts)
 RUN apk add --no-cache git bash
@@ -34,9 +35,9 @@ RUN VERSION="${VERSION}" \
     COMMIT_ID="${COMMIT_ID}" \
     BUILD_EPOCH="${BUILD_EPOCH}" \
     OFFICIAL_SITE="${OFFICIAL_SITE}" \
-    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl --locked \
+    cargo --config .cargo/release-paths.toml zigbuild --release --locked \
     --target "$([ "$TARGETARCH" = "arm64" ] && echo "aarch64-unknown-linux-musl" || echo "x86_64-unknown-linux-musl")" && \
-    cp target/*/release/casgarage /app/binary/casgarage
+    mkdir -p /app/binary && cp target/*/release/casgarage /app/binary/casgarage
 
 # =============================================================================
 # Runtime Stage - Minimal Alpine image

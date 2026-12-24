@@ -8,7 +8,8 @@
 # =============================================================================
 # Stage 1: Build Rust binary
 # =============================================================================
-FROM casjaysdev/rust:latest AS builder
+# Build natively and cross-compile: an emulated builder cannot link proc-macros
+FROM --platform=$BUILDPLATFORM casjaysdev/rust:latest AS builder
 
 # Install git (required for cargo fetch with private repos)
 RUN apk add --no-cache git
@@ -28,6 +29,7 @@ COPY src/ ./src/
 # crate (danielkov/saml) is pure Rust with no C-library dependency, so a
 # --features saml build is STILL fully static — no extra builder headers or
 # runtime packages required. See PART 3 § SAML crate maturity note.
+ARG TARGETARCH
 ARG VERSION=devel
 ARG COMMIT_ID=unknown
 ARG BUILD_DATE=unknown
@@ -35,8 +37,9 @@ ARG BUILD_EPOCH=0
 ARG OFFICIAL_SITE
 
 RUN VERSION="${VERSION}" COMMIT_ID="${COMMIT_ID}" BUILD_EPOCH="${BUILD_EPOCH}" OFFICIAL_SITE="${OFFICIAL_SITE}" \
-    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl \
-    && cp target/x86_64-unknown-linux-musl/release/casgarage /app/casgarage
+    cargo --config .cargo/release-paths.toml zigbuild --release --locked \
+    --target "$([ "$TARGETARCH" = "arm64" ] && echo "aarch64-unknown-linux-musl" || echo "x86_64-unknown-linux-musl")" \
+    && cp target/*/release/casgarage /app/casgarage
 
 # =============================================================================
 # Stage 2: Runtime image with PostgreSQL + Valkey + Tor

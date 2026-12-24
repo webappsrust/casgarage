@@ -1,19 +1,97 @@
 //! Built-in task scheduler
 //!
-//! Cron-like scheduling system for automated tasks:
-//! - Certificate renewal (Let's Encrypt)
+//! Runs the recurring tasks as tokio tasks:
+//! - Certificate renewal check
 //! - Database cleanup
-//! - Backup scheduling
 //! - Health checks
-//! - Log rotation
+//! - Session cleanup
 
 use anyhow::Result;
-use tokio_cron_scheduler::{Job, JobScheduler};
+use jiff::{RoundMode, ToSpan, Unit, Zoned, ZonedRound, civil::Weekday};
+use tokio::{sync::Mutex, task::JoinHandle};
 use tracing::info;
 
+/// When a task runs, in the server's local time
+#[derive(Debug, Clone, Copy)]
+enum Schedule {
+    /// Every day at the given hour
+    Daily(i8),
+    /// Every week on the given day and hour
+    Weekly(Weekday, i8),
+    /// Every given number of minutes, aligned to the hour
+    Minutes(i8),
+    /// At the start of every hour
+    Hourly,
+}
+
+impl Schedule {
+    /// First run strictly after `now`
+    fn next_after(self, now: &Zoned) -> Result<Zoned> {
+        let next = match self {
+            Schedule::Daily(hour) => {
+                let today = now
+                    .date()
+                    .at(hour, 0, 0, 0)
+                    .to_zoned(now.time_zone().clone())?;
+                if today > *now {
+                    today
+                } else {
+                    today.checked_add(1.day())?
+                }
+            }
+            Schedule::Weekly(day, hour) => {
+                let mut run = Schedule::Daily(hour).next_after(now)?;
+                while run.weekday() != day {
+                    run = run.checked_add(1.day())?;
+                }
+                run
+            }
+            Schedule::Minutes(step) => {
+                let minute = now.round(truncate_to(Unit::Minute))?;
+                let wait = step - minute.minute() % step;
+                minute.checked_add(i64::from(wait).minutes())?
+            }
+            Schedule::Hourly => now.round(truncate_to(Unit::Hour))?.checked_add(1.hour())?,
+        };
+        Ok(next)
+    }
+}
+
+/// Rounding that drops everything below the unit
+fn truncate_to(unit: Unit) -> ZonedRound {
+    ZonedRound::new().smallest(unit).mode(RoundMode::Trunc)
+}
+
+/// A named task and its schedule
+#[derive(Debug, Clone, Copy)]
+struct Task {
+    name: &'static str,
+    schedule: Schedule,
+}
+
+impl Task {
+    /// Wait for each run time and report the run
+    async fn run(self) {
+        loop {
+            let now = Zoned::now();
+            let wait = match self.schedule.next_after(&now) {
+                Ok(next) => now.duration_until(&next).unsigned_abs(),
+                Err(error) => {
+                    tracing::error!("Cannot schedule {}: {}", self.name, error);
+                    return;
+                }
+            };
+            tokio::time::sleep(wait).await;
+            info!("Running {}", self.name);
+        }
+    }
+}
+
 /// Scheduler for background tasks
+#[derive(Default)]
 pub struct Scheduler {
-    scheduler: std::sync::Arc<tokio::sync::Mutex<JobScheduler>>,
+    tasks: Mutex<Vec<Task>>,
+    handles: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Scheduler {
@@ -21,18 +99,15 @@ impl Scheduler {
     pub async fn new() -> Result<Self> {
         info!("⏰ Initializing task scheduler...");
 
-        let scheduler = JobScheduler::new().await?;
-
-        Ok(Scheduler {
-            scheduler: std::sync::Arc::new(tokio::sync::Mutex::new(scheduler)),
-        })
+        Ok(Scheduler::default())
     }
 
     /// Start the scheduler
     pub async fn start(&self) -> Result<()> {
         info!("▶️  Starting scheduler...");
-        let scheduler = self.scheduler.lock().await;
-        scheduler.start().await?;
+        let tasks = self.tasks.lock().await;
+        let mut handles = self.handles.lock().await;
+        handles.extend(tasks.iter().map(|task| tokio::spawn(task.run())));
         info!("✓ Scheduler started");
         Ok(())
     }
@@ -40,88 +115,40 @@ impl Scheduler {
     /// Stop the scheduler
     pub async fn stop(&self) -> Result<()> {
         info!("⏸️  Stopping scheduler...");
-        let mut scheduler = self.scheduler.lock().await;
-        scheduler.shutdown().await?;
+        for handle in self.handles.lock().await.drain(..) {
+            handle.abort();
+        }
         info!("✓ Scheduler stopped");
         Ok(())
     }
 
-    /// Add certificate renewal task
+    /// Register a task
+    async fn add(&self, name: &'static str, schedule: Schedule) -> Result<()> {
+        self.tasks.lock().await.push(Task { name, schedule });
+        info!("✓ Scheduled {}", name);
+        Ok(())
+    }
+
+    /// Add certificate renewal task (daily at 3 AM)
     pub async fn schedule_cert_renewal(&self) -> Result<()> {
-        info!("Adding certificate renewal task...");
-
-        // Run daily at 3 AM
-        let job = Job::new_async("0 0 3 * * *", |_uuid, _lock| {
-            Box::pin(async move {
-                info!("🔐 Running certificate renewal check...");
-                // TODO: Implement actual certificate renewal
-                info!("✓ Certificate check complete");
-            })
-        })?;
-
-        let scheduler = self.scheduler.lock().await;
-        scheduler.add(job).await?;
-        info!("✓ Certificate renewal task scheduled (daily at 3 AM)");
-
-        Ok(())
+        self.add("certificate renewal check", Schedule::Daily(3))
+            .await
     }
 
-    /// Add database cleanup task
+    /// Add database cleanup task (Sunday at 2 AM)
     pub async fn schedule_database_cleanup(&self) -> Result<()> {
-        info!("Adding database cleanup task...");
-
-        // Run weekly on Sunday at 2 AM
-        let job = Job::new_async("0 0 2 * * 0", |_uuid, _lock| {
-            Box::pin(async move {
-                info!("🧹 Running database cleanup...");
-                // TODO: Implement database cleanup (old logs, expired sessions, etc.)
-                info!("✓ Database cleanup complete");
-            })
-        })?;
-
-        let scheduler = self.scheduler.lock().await;
-        scheduler.add(job).await?;
-        info!("✓ Database cleanup task scheduled (weekly on Sunday at 2 AM)");
-
-        Ok(())
+        self.add("database cleanup", Schedule::Weekly(Weekday::Sunday, 2))
+            .await
     }
 
-    /// Add health check task
+    /// Add health check task (every 5 minutes)
     pub async fn schedule_health_checks(&self) -> Result<()> {
-        info!("Adding health check task...");
-
-        // Run every 5 minutes
-        let job = Job::new_async("0 */5 * * * *", |_uuid, _lock| {
-            Box::pin(async move {
-                info!("🏥 Running periodic health check...");
-                // TODO: Implement health monitoring
-            })
-        })?;
-
-        let scheduler = self.scheduler.lock().await;
-        scheduler.add(job).await?;
-        info!("✓ Health check task scheduled (every 5 minutes)");
-
-        Ok(())
+        self.add("health check", Schedule::Minutes(5)).await
     }
 
-    /// Add session cleanup task
+    /// Add session cleanup task (hourly)
     pub async fn schedule_session_cleanup(&self) -> Result<()> {
-        info!("Adding session cleanup task...");
-
-        // Run every hour
-        let job = Job::new_async("0 0 * * * *", |_uuid, _lock| {
-            Box::pin(async move {
-                info!("🔄 Cleaning up expired sessions...");
-                // TODO: Call session store cleanup
-            })
-        })?;
-
-        let scheduler = self.scheduler.lock().await;
-        scheduler.add(job).await?;
-        info!("✓ Session cleanup task scheduled (hourly)");
-
-        Ok(())
+        self.add("session cleanup", Schedule::Hourly).await
     }
 
     /// Initialize all default scheduled tasks
@@ -141,6 +168,26 @@ mod tests {
 
     #[tokio::test]
     async fn test_scheduler_creation() {
-        let _scheduler = Scheduler::new().await.unwrap();
+        let scheduler = Scheduler::new().await.unwrap();
+        scheduler.init_default_tasks().await.unwrap();
+        scheduler.start().await.unwrap();
+        assert_eq!(scheduler.handles.lock().await.len(), 4);
+        scheduler.stop().await.unwrap();
+        assert!(scheduler.handles.lock().await.is_empty());
+    }
+
+    #[test]
+    fn test_next_run_times() {
+        // A Thursday
+        let now: Zoned = "2026-12-24T03:07:30+00:00[UTC]".parse().unwrap();
+        let next = |schedule: Schedule| schedule.next_after(&now).unwrap().to_string();
+
+        assert_eq!(next(Schedule::Daily(3)), "2026-12-25T03:00:00+00:00[UTC]");
+        assert_eq!(
+            next(Schedule::Weekly(Weekday::Sunday, 2)),
+            "2026-12-27T02:00:00+00:00[UTC]"
+        );
+        assert_eq!(next(Schedule::Minutes(5)), "2026-12-24T03:10:00+00:00[UTC]");
+        assert_eq!(next(Schedule::Hourly), "2026-12-24T04:00:00+00:00[UTC]");
     }
 }

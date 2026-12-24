@@ -31,7 +31,7 @@ scaffold that predates the current IDEA.md (many modules are stubs).
 
 - [ ] `make test` cannot pass yet: line coverage is 31.6% (60% required) and `tests/run_tests.sh` does not exist; `make build`, `make docker` and the CI workflows are unverified.
 - [ ] Add third-party license texts to LICENSE.md (AI.md PART 2).
-- [ ] Check dependencies against the approved list and license rules (`jsonwebtoken`, `md5`, `config`, `tokio-cron-scheduler`) (PART 5).
+- [ ] Check dependencies against the approved list and license rules (`jsonwebtoken`, `md5`); the Postgres and MySQL drivers are behind off-by-default features, and `sqlx-postgres` links macOS frameworks that cannot be built (PART 5).
 - [ ] Restructure `src/` to the PART 3 layout (`routes/`, `handlers/`, `models/`, `middlewares/`, `errors.rs`, `state.rs`, `client/`) and remove the remaining TODO comments and stubs.
 - [ ] Core server: paths, configuration, CLI flags, errors, database (PART 4-10).
 - [ ] Security, logging, server settings, health, API, TLS (PART 11-15).
