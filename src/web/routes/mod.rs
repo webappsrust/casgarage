@@ -24,13 +24,10 @@ pub fn build_routes() -> Router<AppState> {
     Router::new()
         // Public routes (HTML)
         .merge(public::routes())
-
         // User routes (HTML)
         .nest("/user", user::html_routes())
-
         // Admin routes (HTML)
         .nest("/admin", admin::html_routes())
-
         // API routes (JSON)
         .nest("/api/v1", api::routes())
 }

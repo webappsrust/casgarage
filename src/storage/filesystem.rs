@@ -2,10 +2,10 @@
 
 use anyhow::{Context, Result};
 use bytes::Bytes;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::PathBuf;
 use tokio::fs;
-use tracing::{debug, info};
+use tracing::debug;
 
 use super::{ObjectInfo, ObjectMetadata, StorageBackend};
 
@@ -47,7 +47,8 @@ impl StorageBackend for FilesystemBackend {
         }
 
         // Write data
-        fs::write(&path, &data).await
+        fs::write(&path, &data)
+            .await
             .context("Failed to write object")?;
 
         // Calculate ETag (MD5 hash)
@@ -59,10 +60,13 @@ impl StorageBackend for FilesystemBackend {
             content_type: mime_guess::from_path(&path)
                 .first_or_octet_stream()
                 .to_string(),
-            last_modified: Utc::now(),
+            last_modified: Timestamp::now(),
         };
 
-        debug!("Stored object: {}/{} ({} bytes)", bucket, key, metadata.size);
+        debug!(
+            "Stored object: {}/{} ({} bytes)",
+            bucket, key, metadata.size
+        );
 
         Ok(metadata)
     }
@@ -70,8 +74,7 @@ impl StorageBackend for FilesystemBackend {
     async fn get_object(&self, bucket: &str, key: &str) -> Result<Bytes> {
         let path = self.object_path(bucket, key);
 
-        let data = fs::read(&path).await
-            .context("Object not found")?;
+        let data = fs::read(&path).await.context("Object not found")?;
 
         Ok(Bytes::from(data))
     }
@@ -79,7 +82,8 @@ impl StorageBackend for FilesystemBackend {
     async fn delete_object(&self, bucket: &str, key: &str) -> Result<()> {
         let path = self.object_path(bucket, key);
 
-        fs::remove_file(&path).await
+        fs::remove_file(&path)
+            .await
             .context("Failed to delete object")?;
 
         debug!("Deleted object: {}/{}", bucket, key);
@@ -95,8 +99,7 @@ impl StorageBackend for FilesystemBackend {
     async fn get_object_metadata(&self, bucket: &str, key: &str) -> Result<ObjectMetadata> {
         let path = self.object_path(bucket, key);
 
-        let file_meta = fs::metadata(&path).await
-            .context("Object not found")?;
+        let file_meta = fs::metadata(&path).await.context("Object not found")?;
 
         let data = fs::read(&path).await?;
         let etag = format!("{:x}", md5::compute(&data));
@@ -110,12 +113,8 @@ impl StorageBackend for FilesystemBackend {
             last_modified: file_meta
                 .modified()
                 .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| {
-                    chrono::DateTime::from_timestamp(d.as_secs() as i64, 0)
-                        .unwrap_or_else(|| Utc::now())
-                })
-                .unwrap_or_else(Utc::now),
+                .and_then(|t| Timestamp::try_from(t).ok())
+                .unwrap_or_else(Timestamp::now),
         };
 
         Ok(metadata)
@@ -155,12 +154,8 @@ impl StorageBackend for FilesystemBackend {
                     last_modified: metadata
                         .modified()
                         .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| {
-                            chrono::DateTime::from_timestamp(d.as_secs() as i64, 0)
-                                .unwrap_or_else(|| Utc::now())
-                        })
-                        .unwrap_or_else(Utc::now),
+                        .and_then(|t| Timestamp::try_from(t).ok())
+                        .unwrap_or_else(Timestamp::now),
                 });
             }
         }
@@ -214,7 +209,10 @@ mod tests {
             .unwrap();
 
         // Should not exist
-        let exists = backend.object_exists("test-bucket", "test-key").await.unwrap();
+        let exists = backend
+            .object_exists("test-bucket", "test-key")
+            .await
+            .unwrap();
         assert!(!exists);
     }
 }

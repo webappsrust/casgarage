@@ -1,6 +1,5 @@
 //! Object metadata management
 
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

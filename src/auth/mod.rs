@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tracing::{debug, info};
 
-pub use jwt::{generate_token, validate_token, Claims};
+pub use jwt::{Claims, generate_token, validate_token};
 pub use password::{hash_password, verify_password};
 
 /// User role for RBAC
@@ -60,11 +60,9 @@ pub struct User {
 
 /// Check if any admin users exist
 pub async fn has_admin_users(pool: &SqlitePool) -> Result<bool> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM admin_users WHERE role = 'admin'"
-    )
-    .fetch_one(pool)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_users WHERE role = 'admin'")
+        .fetch_one(pool)
+        .await?;
 
     Ok(count > 0)
 }
@@ -74,7 +72,7 @@ pub async fn get_user_by_username(pool: &SqlitePool, username: &str) -> Result<O
     let row = sqlx::query_as::<_, UserRow>(
         "SELECT id, username, email, role, totp_secret, created_at, last_login
          FROM admin_users
-         WHERE username = ?"
+         WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(pool)
@@ -88,7 +86,7 @@ pub async fn get_user_by_id(pool: &SqlitePool, id: i64) -> Result<Option<User>> 
     let row = sqlx::query_as::<_, UserRow>(
         "SELECT id, username, email, role, totp_secret, created_at, last_login
          FROM admin_users
-         WHERE id = ?"
+         WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -112,7 +110,7 @@ pub async fn create_user(
 
     // Insert user
     let result = sqlx::query(
-        "INSERT INTO admin_users (username, password_hash, email, role) VALUES (?, ?, ?, ?)"
+        "INSERT INTO admin_users (username, password_hash, email, role) VALUES (?, ?, ?, ?)",
     )
     .bind(username)
     .bind(&password_hash)
@@ -145,7 +143,7 @@ pub async fn authenticate_user(
     let row = sqlx::query_as::<_, UserWithPasswordRow>(
         "SELECT id, username, password_hash, email, role, totp_secret, created_at, last_login
          FROM admin_users
-         WHERE username = ?"
+         WHERE username = ?",
     )
     .bind(username)
     .fetch_optional(pool)
@@ -156,10 +154,12 @@ pub async fn authenticate_user(
             // Verify password
             if password::verify_password(password, &user_row.password_hash)? {
                 // Update last login
-                sqlx::query("UPDATE admin_users SET last_login = strftime('%s', 'now') WHERE id = ?")
-                    .bind(user_row.id)
-                    .execute(pool)
-                    .await?;
+                sqlx::query(
+                    "UPDATE admin_users SET last_login = strftime('%s', 'now') WHERE id = ?",
+                )
+                .bind(user_row.id)
+                .execute(pool)
+                .await?;
 
                 debug!("Authentication successful for user: {}", username);
 
@@ -173,7 +173,10 @@ pub async fn authenticate_user(
                     last_login: user_row.last_login,
                 }))
             } else {
-                debug!("Authentication failed - invalid password for user: {}", username);
+                debug!(
+                    "Authentication failed - invalid password for user: {}",
+                    username
+                );
                 Ok(None)
             }
         }

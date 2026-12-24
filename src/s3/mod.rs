@@ -2,18 +2,11 @@
 //!
 //! Provides S3-compatible REST API for object storage operations
 
-pub mod handlers;
 pub mod auth;
+pub mod handlers;
 pub mod responses;
 
-use axum::{
-    extract::State,
-    http::StatusCode,
-    response::{IntoResponse, Json},
-    routing::{get, put, delete, head},
-    Router,
-};
-use serde::{Deserialize, Serialize};
+use axum::{Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
 
 use crate::web::server::AppState;
 
@@ -22,17 +15,19 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         // Service operations
         .route("/", get(list_buckets))
-
         // Bucket operations
-        .route("/:bucket", get(head_bucket).put(create_bucket).delete(delete_bucket))
+        .route(
+            "/:bucket",
+            get(head_bucket).put(create_bucket).delete(delete_bucket),
+        )
         .route("/:bucket/", get(list_objects))
-
         // Object operations
-        .route("/:bucket/:key",
+        .route(
+            "/:bucket/:key",
             get(get_object)
-            .put(put_object)
-            .delete(delete_object)
-            .head(head_object)
+                .put(put_object)
+                .delete(delete_object)
+                .head(head_object),
         )
 }
 

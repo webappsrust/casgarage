@@ -1,0 +1,4 @@
+^Cargo\.lock$
+(^|/)tests/fixtures/
+^AI\.md$
+(^|/)\.env\.(example|sample)$

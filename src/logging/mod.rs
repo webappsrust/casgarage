@@ -11,9 +11,8 @@ pub mod audit;
 pub mod formatters;
 
 use anyhow::Result;
-use std::path::Path;
 use tracing::Level;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::config::Config;
 
@@ -28,7 +27,7 @@ pub fn init_logging(config: &Config) -> Result<()> {
     let app_log = config.log_dir.join("application.log");
 
     // Create file appenders
-    let access_appender = tracing_appender::rolling::daily(&config.log_dir, "access.log");
+    let _access_appender = tracing_appender::rolling::daily(&config.log_dir, "access.log");
     let error_appender = tracing_appender::rolling::daily(&config.log_dir, "error.log");
     let app_appender = tracing_appender::rolling::daily(&config.log_dir, "application.log");
 
@@ -56,7 +55,9 @@ pub fn init_logging(config: &Config) -> Result<()> {
             tracing_subscriber::fmt::layer()
                 .with_writer(error_appender)
                 .with_ansi(false)
-                .with_filter(tracing_subscriber::filter::LevelFilter::from_level(Level::WARN)),
+                .with_filter(tracing_subscriber::filter::LevelFilter::from_level(
+                    Level::WARN,
+                )),
         )
         .init();
 

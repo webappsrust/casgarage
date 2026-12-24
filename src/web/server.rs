@@ -4,23 +4,22 @@
 
 use anyhow::{Context, Result};
 use axum::{
+    Router,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Json},
-    routing::{get, post},
-    Router,
+    routing::get,
 };
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tower_http::{
+    compression::CompressionLayer,
     cors::CorsLayer,
     trace::{DefaultMakeSpan, TraceLayer},
-    compression::CompressionLayer,
 };
-use tracing::{error, info, warn};
+use tracing::{error, info};
 
 use crate::config::Config;
 use crate::db::Database;
@@ -75,21 +74,16 @@ fn build_app(state: AppState) -> Router {
     Router::new()
         // Root route
         .route("/", get(root_handler))
-
         // Health check
         .route("/health", get(health_handler))
         .route("/healthz", get(health_handler))
         .route("/readyz", get(readiness_handler))
-
         // Setup/first user routes
         .merge(crate::auth::first_user::routes())
-
         // API routes
         .nest("/api/v1", api_routes())
-
         // Fallback for 404
         .fallback(not_found_handler)
-
         // Middleware
         .layer(
             TraceLayer::new_for_http()
@@ -97,7 +91,6 @@ fn build_app(state: AppState) -> Router {
         )
         .layer(CompressionLayer::new())
         .layer(CorsLayer::permissive())
-
         // Add state
         .with_state(state)
 }
@@ -107,7 +100,7 @@ fn api_routes() -> Router<AppState> {
     Router::new()
         .route("/health", get(api_health_handler))
         .route("/info", get(api_info_handler))
-        // More routes will be added as we implement them
+    // More routes will be added as we implement them
 }
 
 /// Root handler
@@ -176,15 +169,17 @@ async fn health_handler() -> impl IntoResponse {
 async fn readiness_handler(State(state): State<AppState>) -> impl IntoResponse {
     // Check database
     match state.db.health_check().await {
-        Ok(health) if health.is_healthy() => {
-            (StatusCode::OK, "ready")
-        }
-        Ok(_) => {
-            (StatusCode::SERVICE_UNAVAILABLE, "not ready - database unhealthy")
-        }
+        Ok(health) if health.is_healthy() => (StatusCode::OK, "ready"),
+        Ok(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "not ready - database unhealthy",
+        ),
         Err(e) => {
             error!("Health check error: {}", e);
-            (StatusCode::SERVICE_UNAVAILABLE, "not ready - health check failed")
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "not ready - health check failed",
+            )
         }
     }
 }
@@ -194,7 +189,11 @@ async fn api_health_handler(State(state): State<AppState>) -> impl IntoResponse 
     match state.db.health_check().await {
         Ok(health) => {
             let response = HealthResponse {
-                status: if health.is_healthy() { "healthy".to_string() } else { "degraded".to_string() },
+                status: if health.is_healthy() {
+                    "healthy".to_string()
+                } else {
+                    "degraded".to_string()
+                },
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 database: DatabaseStatus {
                     mode: format!("{:?}", health.mode),

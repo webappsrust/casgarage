@@ -35,7 +35,7 @@ pub struct AccessKey {
     #[serde(skip_serializing)]
     pub secret_key: String,
     pub name: String,
-    pub permissions: String, // JSON
+    pub permissions: String,          // JSON
     pub ip_whitelist: Option<String>, // JSON array
     pub rate_limit: Option<i64>,
     pub created_at: i64,

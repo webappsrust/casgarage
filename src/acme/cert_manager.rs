@@ -3,8 +3,7 @@
 //! Handles certificate renewal, validation, and storage
 
 use anyhow::Result;
-use std::path::{Path, PathBuf};
-use tracing::{info, warn};
+use std::path::PathBuf;
 
 /// Certificate manager
 pub struct CertManager {

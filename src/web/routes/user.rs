@@ -3,9 +3,9 @@
 //! User-specific web pages and functionality
 
 use axum::{
+    Router,
     response::{Html, IntoResponse},
     routing::get,
-    Router,
 };
 
 use crate::web::server::AppState;

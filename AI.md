@@ -250,7 +250,7 @@ permission rules, business invariants. The HOW lives in AI.md PARTS 0-36; PART 3
 - `### API routes` MUST list every route the project defines beyond the template's own: method, path, auth requirement, purpose and a request/response summary, native and compatibility APIs included. A project with none writes `No project-defined routes.` The route drift test (PART 14) reads this inventory
 - `### Page routes` is REQUIRED for every project that serves server-rendered pages or HTML form actions of its own beyond the template's (pages and token or form actions of an IDEA.md feature): each row gives method, path, page or action, auth requirement, purpose and, for an action, its form fields and paired API route (or `N/A`). A project with none writes `No project-defined pages.` API routes and server-rendered page routes have SEPARATE inventories (`### API routes` and `### Page routes`): a route is listed in exactly one, and the route drift test (PART 14) reads both.
 - `### Homepage` is REQUIRED for every project that serves a web page at `/`: the content "Homepage Rendering" draws. Fields: `title` (the page title that names what the page does; default the branding `tagline`, or the translated "Home" when there is none; never the app name, which is the brand, so the `<h1>` never repeats the brand text), `description` (default the branding `tagline`), optional `badge` (a label and a status of `ok`, `info`, `warning` or `neutral`, showing a real state), optional `lead_component` (the main functional block shown in the lead, such as a search box, named as it appears in `### UI components`), optional `actions` (at most two links, each a stable `id`, `label` and `url`, the first one primary), optional `stats` (each a stable `id`, `label` and a real `value`), and `sections` in order, each with a stable `id`, a `title` (required for `items` and `commands`; a `component` section without a title is drawn directly on the page with no heading and no card, the "Tool homepage" form), an optional `description`, and ONE of: `items` (feature or link cards: each a stable `id`, `label`, `description` and an optional `url`), `commands` (a Quick Start: each a stable `id`, a `lang` label such as `bash` and the `command` text) or one functional `component` (named as in `### UI components`)
-- `### Agent` is REQUIRED when the project enables the agent (`Component: agent`): its purpose, its direction ("Agent Communication Patterns": `send`, `receive` or `both`), what it listens on (nothing, or its ports and protocols), `agent_privileges: service-user` (default) or `root` with the reason, and `placement: host` or `container` ("Agent Is a Small Server")
+- `### Agent` is REQUIRED when the project enables the agent (`Component: agent`): its purpose, its capabilities ("Agent Binary"), its direction ("Agent Communication Patterns": `send`, `receive` or `both`), what it listens on (nothing, or its ports and protocols), `agent_privileges: service-user` (default) or `root` with the reason, and `placement: host` or `container` ("Agent Is a Small Server")
 - `### UI components` is REQUIRED for every project that adds a feature component beyond the "Component catalog": a table of name, block and elements, variants and states ("Feature components and exempt CSS"); a project with none writes `No project-defined components.`
 - `### JavaScript features` is REQUIRED for every project that has a scoped JavaScript file ("Scoped JavaScript files") or whose `app.js` holds code beyond the closed list of "JavaScript budget and the closed list": one row per feature with its file (`static/js/pages/{page}.js`, `static/js/components/{component}.js`, or `app.js`), the page or component it serves, the user action and why HTML and CSS cannot do it; a project with none writes `No project-defined JavaScript.`
 - `### Threat model & abuse cases` MUST name:
@@ -324,7 +324,7 @@ permission rules, business invariants. The HOW lives in AI.md PARTS 0-36; PART 3
 
 **Projects built on this spec are spec-driven and test-driven: the spec says how the project works, the tests prove it works that way, and the code is written to pass them.**
 
-- Order of work for every change: read the spec section, write or update the test that asserts what the spec says, see it fail, write the code, see it pass
+- Order of work: read the spec sections, make ALL the related changes together with the tests that assert what the spec says, then run the gate ONCE over the whole change set; never a test, build or lint run after each file or edit. A test asserts the new behavior, so it would fail on the old code
 - A test asserts the behavior the spec defines, never whatever the code currently does; a test copied from the code's current output freezes its bugs in place
 - When code and a test disagree, the spec decides: fix the code to match the spec; change a test only when the spec changed
 - Every ordered sequence, checklist item and MUST/NEVER rule in this spec with observable behavior has a test that fails when it is violated. Example: the startup sequence sets directory ownership and permissions before it drops privileges; a start that drops privileges first cannot write its own directories, and the test fails
@@ -504,7 +504,7 @@ Use the same `--config` argument with `zigbuild` for cross-target release builds
 |---------|---------|-----------------|-------------|
 | `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 7 platforms) | Active coding, debugging, verification |
 | `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 7 platforms) | Check the production artifacts locally |
-| `make test` | **Phase 1 + Phase 2 basic tier** | Coverage report | Before commits; after code changes |
+| `make test` | **Phase 1 + Phase 2 basic tier** | Coverage report | Once, after all related changes are made, before the commit |
 
 | NEVER (locally) | ALWAYS (Makefile targets) |
 |-----------------|---------------------------|
@@ -2178,7 +2178,7 @@ Instructions for how this agent should behave...
 | `docker/` | ✓ | Dockerfile, compose files, and build-time `rootfs/` overlay | No |
 | `docs/` | ✓ | MkDocs documentation only | No |
 | `scripts/` | ✓ | Production/install scripts | No |
-| `tests/` | ✓ | Repository-root executable integration test scripts (`run_tests.sh`, `docker.sh`, `incus.sh`, `e2e.sh`, optional `virt.sh` and helpers). Rust unit tests live alongside code as inline `#[cfg(test)]` modules; integration tests in `tests/` subdirectory | No |
+| `tests/` | ✓ | Executable test scripts (`run_tests.sh`, `docker.sh`, `incus.sh`, `e2e.sh`, optional `virt.sh` and helpers) and Cargo integration tests (`*.rs`, `e2e/`). Rust unit tests live beside the code as `#[cfg(test)]` modules | No |
 | `deps/` | | Optional, committed, project-specific support files not part of build/release output (e.g. scripts or Dockerfiles for building a dependency) — never a cache or temp/output dir | No |
 | `.github/` | ✓ | GitHub Actions workflows (PART 28: every project ships all five providers' files); on a public GitHub repo also community files and templates | No |
 | `.gitea/` | ✓ | Gitea Actions workflows (PART 28) | No |
@@ -2735,7 +2735,7 @@ grep -n "^|" AI.md | head -50
 | **Read before edit** | MUST read file before modifying - no exceptions |
 | **Search before create** | Check if it exists before adding |
 | **Verify before claim** | NEVER say "done" without verification |
-| **Test before commit** | Run tests, check output |
+| **Test before commit** | Run the tests once, after all related changes are made, and check the output |
 | **One thing at a time** | Complete current task before starting next |
 | **No silent fixes** | Surface the issue in your response, then fix it unless the user asked for report-only analysis |
 | **No partial work** | Finish what you start or explicitly say it's incomplete |
@@ -2849,12 +2849,12 @@ Before I proceed, can you confirm [specific question]?
 
 ### Verification Checklist (Run Every Time)
 
-**Before EVERY response that claims completion:**
+**Before the response that claims a task complete** (a mental check of work already done: nothing here runs a command again):
 
 ```
 □ I read the relevant files (not just claimed to)
 □ I searched for existing patterns
-□ I tested my changes (or explained why I couldn't)
+□ The gate ran once over the finished change set (or I explained why it couldn't)
 □ I verified the output matches expectations
 □ I am confident this is correct
 □ I did NOT guess or assume
@@ -2869,14 +2869,14 @@ Before I proceed, can you confirm [specific question]?
 | Rule | Description |
 |------|-------------|
 | **AI.md is source of truth** | ALWAYS read relevant PART before implementing. NEVER guess. |
-| **Read relevant parts before each task** | Spec drift is #1 cause of violations. Read only the PART(s) directly needed for the current task. |
+| **Read relevant parts before each task** | Spec drift is #1 cause of violations. Read only the PART(s) directly needed for the current task; a PART already read is read again only when its file changed or the context was compacted. |
 | **IDEA.md = WHAT** | Business logic, data models, features |
 | **AI.md (PARTS 0-36 = HOW; PART 37 = reference)** | Implementation patterns, standards |
 | **No report files** | Fix issues directly. No AUDIT.md, COMPLIANCE.md, SUMMARY.md, etc. Temporary `AUDIT.AI.md` is allowed only for explicit audits and must be deleted when resolved |
 
 ### Mandatory Workflow
 ```
-1. Before each task: identify relevant PARTs
+1. Before each task: identify relevant PARTs (one already in context and unchanged is not read again)
 2. Read those PARTs completely (not snippets)
 3. Implement exactly as specified
 4. When you see "See PART X": jump, read, return to original location
@@ -3310,11 +3310,11 @@ See IDEA.md for the full project breakdown.
 
 ## During Work
 
-1. **Read the relevant spec section before each implementation** - the specific PART covering what you are about to write
+1. **Have the relevant spec section in context before implementing** - read it once; read it again only when its file changed or the context was compacted
 2. **Follow spec EXACTLY** - no "improvements" without explicit permission
 3. **Check yourself every 3-5 changes** - am I drifting?
 4. **Keep TODO.AI.md true at every commit** (see "TODO Hygiene"): remove an item in the SAME change that resolves it, before the commit is made; also mark matching items done in TODO.md in place if present
-5. **Test your changes** - don't commit untested code
+5. **Test your changes** - once, after all of them are made; don't commit untested code
 6. **Keep changes focused** - one feature/fix per task
 7. **If uncertain** - STOP, read the relevant spec section, or ASK
 
@@ -3323,7 +3323,7 @@ See IDEA.md for the full project breakdown.
 1. **Update IDEA.md** if features changed
 2. **Update SPEC.md** if activating optional PARTS 34-36 or adding project-specific rule overrides
 3. **Update TODO.AI.md** with any new tasks discovered
-4. **Verify compliance** - check against the FINAL CHECKPOINT
+4. **Verify compliance** - once, for the task's own changes: the PARTs they touched and the matching FINAL CHECKPOINT items, never the whole checklist
 
 ## Self-Validation Loop
 
@@ -3340,7 +3340,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Backend logic / API endpoints | Run `cargo test`; hit the endpoint with curl/test; compare response body, status, and headers against expected |
 | CLI binary / command | Build with `make build`; run the binary; exercise relevant flags including `--help`/`--version`; check stdout, stderr, and exit code |
 | Behavior-preserving refactor | Diff outputs of old vs. new path on representative inputs (don't just trust the diff "looks right") |
-| Frontend / UI change | Start the dev server, open the page in a browser, exercise the feature; if a design was provided, visually compare and iterate |
+| Frontend / UI change | Run the built binary in a container, open the page in a browser, exercise the feature; if a design was provided, visually compare and iterate |
 | Performance change | Measure before AND after — don't assume parallelism, caching, or "lighter" code is faster |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes the signal disappear; add a regression test where feasible |
 | Schema / migration | Run forward and rollback against a real DB copy; check row counts and constraints; verify the app boots cleanly against the new schema |
@@ -3355,7 +3355,8 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Type / lint / build correctness | `make build` plus `cargo clippy -- -D warnings` — green across all |
 
 **Iteration rules:**
-- A failed check is data, not failure — adjust and re-run until green
+- Checks run once, after all related changes are made, never after each file or edit
+- A failed check is data, not failure — fix everything it reported, then run it again until green
 - Never report "done" while any verification is still red
 - If verification reveals the change is wrong in a way that can't be patched, revert and re-plan; do not paper over a failing check
 
@@ -4399,7 +4400,7 @@ ls -la docker/
 
 ### PART 33: Client & Agent (CLI REQUIRED, agent optional)
 
-**CLI is REQUIRED for all projects. Agent is OPTIONAL (only for monitoring/remote management projects).**
+**CLI is REQUIRED for all projects. Agent is OPTIONAL: a lighter, headless part of the server for machines where a full server is not needed ("Agent Binary").**
 
 ### OPTIONAL Sections (Become NON-NEGOTIABLE When Implemented)
 
@@ -5312,7 +5313,7 @@ Detect platform by checking for workflow files in this order:
 [![Build](https://jenkins.example.com/buildStatus/icon?job={project_org}/{project_name})](https://jenkins.example.com/job/{project_org}/job/{project_name}/)
 ```
 
-**Release/License/Docs badges also adapt to platform (the Docs row is included only when the documentation is deployed, see the docs-badge rule below; otherwise omit it):**
+**Release/License/Docs badges also adapt to platform (the Docs row links to the canonical docs URL, see the docs-badge rule below):**
 
 ```markdown
 # GitHub
@@ -5363,7 +5364,7 @@ Detect platform by checking for workflow files in this order:
 
 **Problem:** Generic docs badges show "unknown" when documentation isn't configured.
 
-**Solution:** Only add docs badge when documentation is actually deployed:
+**Solution:** link the docs host when one answers, else the repository's `docs/`; omit the badge only for a private repository with no docs host:
 
 | Docs Platform | Badge | Condition |
 |---------------|-------|-----------|
@@ -5371,12 +5372,13 @@ Detect platform by checking for workflow files in this order:
 | GitHub Pages | `[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://{project_org}.github.io/{project_name})` | `docs.yml` deployed the site and the URL answers |
 | GitBook | `[![Docs](https://img.shields.io/badge/docs-GitBook-blue)](https://{project_org}.gitbook.io/{project_name})` | GitBook project exists |
 | Self-hosted | `[![Docs](https://img.shields.io/badge/docs-online-blue)]({docs_url})` | Docs site is live |
-| None | **Do not add docs badge** | No docs deployed |
+| Repository | `[![Docs](https://img.shields.io/badge/docs-repository-blue)]({repo_docs_url})` | No docs host answers and the repository is public |
+| None | **Do not add docs badge** | No docs host answers and the repository is private |
 
 **Rules:**
-- Do NOT add a docs badge if documentation is not deployed
+- With no docs host, the badge says `repository` and links to `docs/`; never a badge for a URL that does not answer
 - Do NOT use `https://img.shields.io/badge/docs-unknown-lightgrey` or similar
-- If docs are planned but not ready, omit the badge entirely
+- A planned but not yet live docs host does not change the badge: it links to the repository until the host answers
 
 #### ReadTheDocs URL Formats
 
@@ -5588,7 +5590,7 @@ if cfg.server.healthz.root.enabled {
 {PLATFORM_BUILD_BADGE}
 {PLATFORM_RELEASE_BADGE}
 [![License](https://img.shields.io/github/license/{project_org}/{project_name})](LICENSE.md)
-{PLATFORM_DOCS_BADGE}  <!-- Only include if docs are deployed -->
+{PLATFORM_DOCS_BADGE}  <!-- Docs host, else the repository docs/; omit only for a private repository with no host -->
 
 ## About
 
@@ -6053,7 +6055,7 @@ This software includes the following third-party libraries:
 | **BSD (2/3-clause)** | YES | Various libraries |
 | **ISC** | YES | Similar to MIT |
 | **MPL 2.0** | YES | Mozilla libraries |
-| **CDLA-Permissive-2.0** | YES (full agreement text) | `webpki-roots` (the root certificate data `reqwest` embeds) |
+| **CDLA-Permissive-2.0** | YES (full agreement text) | `webpki-root-certs` (the Mozilla root certificates the app loads into `reqwest`) |
 | **Public Domain/Unlicense** | Optional (recommended) | CC0, WTFPL |
 | **GPL / AGPL / LGPL** | Attribution and notices may be required, but they do not grant permission or satisfy other license conditions |
 
@@ -6287,7 +6289,7 @@ See PART 27: DOCKER for complete annotation requirements.
 [package]
 name = "{internal_name}"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["{project_org}"]
 description = "{project_name} - {short description}"
 repository = "https://github.com/{project_org}/{project_name}"
@@ -6603,7 +6605,7 @@ PROJECT_ORG=$(git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+
 │   ├── errors.rs           # thiserror error types
 │   └── state.rs            # AppState (Arc<AppState> for axum::extract::State)
 ├── scripts/                # Production/install scripts (if any)
-├── tests/                  # Repository-root executable integration test scripts (Rust unit tests stay next to code in src/ as #[cfg(test)] modules)
+├── tests/                  # Test scripts (*.sh) and Cargo integration tests (*.rs); unit tests stay beside the code
 │   ├── run_tests.sh        # Docker-only basic runner, runs docker.sh (REQUIRED)
 │   ├── docker.sh           # Beta testing with Docker (REQUIRED)
 │   ├── incus.sh            # Full-app testing in Incus containers, with and without systemd (REQUIRED)
@@ -6982,7 +6984,7 @@ cd /path/to/project && docker build -f docker/Dockerfile .
 |------|-------------|
 | **Always Latest Stable** | Use latest stable Rust toolchain (pin via `rust-toolchain.toml` with `channel = "stable"`) |
 | **Build Only** | Rust is only for building, not runtime (single static binary via musl target) |
-| **Cargo.toml** | Set `edition = "2021"` (or current latest) |
+| **Cargo.toml** | Set `edition = "2024"`, the current stable edition (or a newer stable one) |
 | **Docker** | Use `casjaysdev/rust:latest` for builds (always use this exact unpinned image) |
 | **CI/CD** | Build/test inside `casjaysdev/rust:latest` jobs or `docker run ... casjaysdev/rust:latest` (never `setup-rust`, never pinned tags) |
 | **No Pinning** | Don't hardcode specific Rust versions in docs, examples, Docker, or CI workflows |
@@ -6992,7 +6994,7 @@ cd /path/to/project && docker build -f docker/Dockerfile .
 [package]
 name = "{internal_name}"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 # Use current latest stable Rust (managed via rust-toolchain.toml)
 
 [dependencies]
@@ -7253,7 +7255,7 @@ libsql = "*"
 [package]
 name = "{internal_name}"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["{project_org}"]
 description = "{project_name} - {short description}"
 repository = "https://github.com/{project_org}/{project_name}"
@@ -12739,7 +12741,7 @@ pub fn remove_pid_file(pid_path: &Path) -> Result<()> {
 ```
 1. Receive SIGTERM/SIGINT
 2. Graceful shutdown, in this order:
-   a. Stop accepting new connections; readiness reports not-ready
+   a. Set the shutdown flag (readiness reports not-ready), then stop accepting new connections
    b. Close long-lived connections (SSE, WebSocket, long-poll) with a clean close
       (SSE: send `event: shutdown` then end the stream); clients reconnect with
       backoff + jitter (SSE sends `retry: 3000`), they never wait on a dead socket
@@ -13546,8 +13548,8 @@ Use --service --install for Windows Service (it also enables and starts it)
 
 ```
 1. Signal received (SIGTERM/SIGINT/SIGQUIT/SIGRTMIN+3)
-2. Stop accepting new connections
-3. Set shutdown flag (health checks return 503)
+2. Set shutdown flag (health checks return 503)
+3. Stop accepting new connections
 4. Wait for in-flight requests (with timeout)
 5. Stop child processes (Tor, I2P) with SIGTERM, so their exit diagnostics are still logged (Tor first gets its control-port `SIGNAL SHUTDOWN`, PART 32.1); the 10 s child-process deadline of "Shutdown Timeouts" starts here and covers every child together
 6. Wait for children (with timeout)
@@ -17482,7 +17484,7 @@ SQLite allows ONE writer at a time. Without the rules below, concurrent requests
 | Rows are closed first | Rows from a query are fully read and closed before a write in the same flow: collect the ids, close, then write. A cursor held open across a write is a defect |
 | Batches | Cleanup, retention, audit purge and import work in batches of at most 500 rows per transaction, with a short yield between batches (the scheduler tasks of PART 19). `VACUUM` runs only from a maintenance task on the write handle, never inside a transaction and never during a request |
 | Hot counters | Rate-limit counters, request metrics, session `last_used` and other per-request bookkeeping are NOT written per request. They live in memory and one goroutine flushes them every 30 s and on shutdown, in one transaction per database file (a single transaction cannot span `server.db` and `users.db`): a failed flush of one file leaves its counters in memory for the next flush and never blocks or rolls back the other. `last_used` (a token's `last_used_at`, and a session's where the template has sessions) is updated only when the stored value is older than 60 seconds and then reaches the database with the next flush, so a token or session is written at most once a minute |
-| Retry | `write` retries a busy or locked error (`SQLITE_BUSY`, `SQLITE_LOCKED` and their extended codes) up to 5 times with exponential backoff (25 ms base, doubled each time) plus jitter, always inside the context deadline. A callback is never retried after its commit succeeded |
+| Retry | `write` makes at most 5 attempts (the first one and 4 retries) on a busy or locked error (`SQLITE_BUSY`, `SQLITE_LOCKED` and their extended codes) with exponential backoff (25 ms base, doubled each time) plus jitter, always inside the context deadline. A callback is never retried after its commit succeeded |
 | One process | Only the server process writes the file. A CLI or `--maintenance` command that runs while the server is up uses the same store helper (same pragmas, same busy timeout, short transactions). A second server instance is refused by the PID check; `--maintenance restore` requires the server to be stopped (the WebUI and API restore run the same flow inside the running server, see "Restore Behavior"). A CLI or `--maintenance` command started as root drops to `{internal_name}:{internal_name}` (after creating any missing directory and repairing ownership as start steps 8b-8d do) BEFORE it opens the database or writes any app file, so no `-wal`, `-shm`, database, backup, key or `secrets.yml` file is ever left owned by root (the ONE exception is the step that replaces the installed binary, `--update yes` and the install step of `--maintenance update`: it stays root because replacing the binary needs it, and it touches only the binary path and its temporary sibling; every other update command, `--update check` and `--update branch` included, drops to the service user like any other command before it writes update state or `server.yml`): such a file makes every write of the server fail with `attempt to write a readonly database` (or a permission error) until the next start repairs it |
 | Location | A local disk only, never NFS, SMB or a FUSE mount. The `-wal` and `-shm` files stay next to the database. In Docker the data volume is a local volume or bind mount |
 | Backups | The SQLite online backup API or `VACUUM INTO` through the write handle, never `cp` of a live file |
@@ -17791,6 +17793,8 @@ async fn reserve_ticket(
 
 ### Retry on Serialization Failure
 
+`max_attempts` counts every attempt, the first one included.
+
 ```rust
 fn is_serialization_error(e: &sqlx::Error) -> bool {
     // PostgreSQL: 40001 serialization_failure
@@ -17802,14 +17806,14 @@ fn is_serialization_error(e: &sqlx::Error) -> bool {
 
 async fn with_serializable_retry<F, Fut>(
     pool: &sqlx::PgPool,
-    max_retries: usize,
+    max_attempts: usize,
     f: F,
 ) -> anyhow::Result<()>
 where
     F: Fn(sqlx::Transaction<'_, sqlx::Postgres>) -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<sqlx::Transaction<'_, sqlx::Postgres>>>,
 {
-    for attempt in 0..max_retries {
+    for attempt in 0..max_attempts {
         let mut tx = pool.begin().await?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
             .execute(&mut *tx)
@@ -17818,7 +17822,7 @@ where
         match f(tx).await {
             Ok(tx) => match tx.commit().await {
                 Ok(()) => return Ok(()),
-                Err(e) if is_serialization_error(&e) && attempt < max_retries - 1 => {
+                Err(e) if is_serialization_error(&e) && attempt < max_attempts - 1 => {
                     tokio::time::sleep(std::time::Duration::from_millis((attempt * 10) as u64))
                         .await;
                     continue;
@@ -17827,7 +17831,7 @@ where
             },
             Err(e) => {
                 if let Some(sqlx_err) = e.downcast_ref::<sqlx::Error>() {
-                    if is_serialization_error(sqlx_err) && attempt < max_retries - 1 {
+                    if is_serialization_error(sqlx_err) && attempt < max_attempts - 1 {
                         tokio::time::sleep(std::time::Duration::from_millis(
                             (attempt * 10) as u64,
                         ))
@@ -18090,7 +18094,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 | Property | Detail |
 |----------|--------|
-| Length | 32 bytes (256 bits) of `rand::rngs::OsRng` |
+| Length | 32 bytes (256 bits) of `rand::rngs::SysRng` |
 | Generated | First start, before the setup token is shown. Stored in the primary database (`server.db` for a SQLite primary, the remote database otherwise) as the row `app_secrets.installation_secret`, base64-encoded. |
 | Scope | Cluster-wide. The first node generates it; subsequent nodes joining the cluster read it from the shared database (`app_secrets.installation_secret`, encrypted at rest, PART 34 → "Join Cluster Flow (Technical)" step 7). It NEVER appears in plaintext in a request, response, log, or admin UI. |
 | Used by | `{security_id}` HMAC (PART 11 → "Security Reports"); PGP private-key KDF (PART 11 → "GPG Keypair Management"); future derived material (cluster-internal request signing, cookie signing salts). |
@@ -18157,7 +18161,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 
 | Use | Today | Risk | Required now | Moves when |
 |-----|-------|------|--------------|------------|
-| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: `rustls` with the `aws-lc-rs` provider and its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client. The `ring` provider has no ML-KEM and `rustls` has deprecated it. `aws-lc-rs` vendors C, which the static-binary rule allows because its test is the binary: every release target still passes the static check ("Static Binary Rule"). It builds with the C compiler already in the toolchain image, without cmake and without the `fips` feature. Every crate that brings its own TLS uses the same provider: `sqlx` with `tls-rustls-aws-lc-rs`, `hickory-proto` with `dnssec-aws-lc-rs`, `reqwest` with `rustls-tls-webpki-roots-no-provider` (the app installs the provider once at start with `rustls::crypto::aws_lc_rs::default_provider().install_default()`), so the dependency tree has no `ring`: `cargo tree -i ring` prints nothing. This set was built together in `casjaysdev/rust:latest` as a `static-pie` musl binary with no `NEEDED` entry | Now |
+| TLS key exchange | X25519 | A recorded session can be decrypted later | Rust: `rustls` with the `aws-lc-rs` provider and its `prefer-post-quantum` feature (`X25519MLKEM768` first, classical groups after it), on the listener and on every outbound client. The `ring` provider has no ML-KEM and `rustls` has deprecated it. `aws-lc-rs` vendors C, which the static-binary rule allows because its test is the binary: every release target still passes the static check ("Static Binary Rule"). It builds with the C compiler already in the toolchain image, without cmake and without the `fips` feature. Every crate that brings its own TLS uses the same provider: `sqlx` with `tls-rustls-aws-lc-rs`, `hickory-proto` with `dnssec-aws-lc-rs`, `reqwest` 0.13 with `rustls-no-provider` (the app installs the provider once at start with `rustls::crypto::aws_lc_rs::default_provider().install_default()`), so the dependency tree has no `ring`: `cargo tree -i ring` prints nothing. This set was built together in `casjaysdev/rust:latest` as a `static-pie` musl binary with no `NEEDED` entry | Now |
 | TLS certificates (ACME) | Whatever the CA issues (RSA or ECDSA) | Forgery matters only once a quantum computer exists; nothing recorded is exposed | Nothing is pinned: the ACME client installs what the CA issues, and no code names a certificate algorithm | CAs issue post-quantum certificates and browsers accept them |
 | Security-report PGP keypair ("GPG Keypair Management") | Ed25519 + Curve25519 | Reports stay encrypted to it for the retention period, so they can be harvested | Keep it. The rotation already re-encrypts every stored body to the new key, so a move is a rotation | The project's OpenPGP library implements the OpenPGP post-quantum composite keys (ML-KEM with X25519, ML-DSA with Ed25519) |
 | Agent signed instructions ("Server-to-Agent Instructions") | Ed25519 (`alg: ed25519`) | Forgeable once a quantum computer exists | The envelope already names `alg` and `kid`; the agent accepts a closed list of algorithms. A post-quantum signature is added as a NEW `alg` value, introduced by a `key_rollover` signed with the current key, never by changing what `ed25519` means | The project's library ships a stable ML-DSA |
@@ -18660,7 +18664,7 @@ usr_ghi789...  "monitoring"   read       1 year
 | **Never store plaintext** | Store SHA-256 hash only (tokens are already random) |
 | **Show once** | Display full token only on creation |
 | **Store display metadata** | Keep the first 8 characters (`token_prefix`, `adm_a1b2`, for identification and logs) and the last 4 characters (`token_last4`) for display only. Neither can recover the token; both are written with `token_hash` at creation and rewritten on rotation. The masked display is the type prefix, bullets and the last 4 characters (`usr_••••••••••••••••••••••••XXXX`), read from `token_last4` and never from a decrypted value |
-| **Secure generation** | Use cryptographically secure random (`rand::rngs::OsRng`, 32 alphanumeric chars) |
+| **Secure generation** | Use cryptographically secure random (`rand::rngs::SysRng`, 32 alphanumeric chars) |
 
 ### Token Database Schema
 
@@ -19923,6 +19927,11 @@ metrics:
 | `admin.token_regenerated` | Admin API token regenerated | Admin username, IP |
 | `agent.signing_key_rotated` | An operator rotated the agent signing key (`key_rollover` queued for every agent) | Admin username, new `kid`, previous `kid`, agents queued |
 | `agent.signing_key_revoked` | An operator revoked an old agent signing key (`key_revoke` queued for every agent) | Admin username, revoked `kid`, agents queued |
+| `agent.task_created` | A task was queued (`tasks` capability) | Actor, agent, task id, type |
+| `agent.task_cancelled` | A task was cancelled | Actor, agent, task id |
+| `agent.task_finished` | A task ended `succeeded`, `failed` or `expired` | Agent, task id, type, state |
+| `agent.shell_opened` | A remote session started (`shell` capability) | Actor, agent, session id, mode, account |
+| `agent.shell_closed` | A remote session ended | Actor, agent, session id, duration |
 | `admin.session_expired` | Admin session timed out (logged once per session: when a request first presents the timed-out session, or when the purge removes it, whichever comes first) | Admin username, session ID |
 | `admin.session_revoked` | Admin session manually ended | Admin username, revoked by |
 | `admin.passkey_renamed` | Admin renamed one of their own passkeys | Admin username, passkey id, old name, new name |
@@ -20763,7 +20772,7 @@ security:
   encryption_key: "base64-encoded-32-byte-random-key"
 ```
 
-- Generated automatically on first run (32 bytes from `rand::rngs::OsRng` via the `rand` crate)
+- Generated automatically on first run (32 bytes from `rand::rngs::SysRng` via the `rand` crate, feature `sys_rng`)
 - Stored in `secrets.yml` (mode `0600`), never in `server.yml` or a drop-in ("Secrets File"); a copy of the key found in `server.yml` is moved to `secrets.yml` at the next start
 - Used to encrypt 2FA secrets and similar sensitive data
 - If lost, users must re-enroll 2FA
@@ -26966,7 +26975,7 @@ fn is_dev_tld(host: &str, project_name: &str) -> bool {
 | 9 | `token: {admin_token} (shown once)` | Only when THIS start generated `server.token` ("First-start disclosure"); in the small layout the value alone, without the `token: ` label and the note; inside the box, which is sized to its widest line, so the token is never wrapped or truncated; in the layouts without a box the renderer still never inserts a line break inside the token value (a terminal narrower than the line applies its own soft wrap, which does not change the copied text) |
 | 10 | `started on {startup_datetime}` | Always, in the one user-facing timestamp format (`%B %d, %Y at %H:%M:%S %Z`, `December 04, 2026 at 18:19:15 EST`), never another layout |
 
-The banner is the LAST startup output: it prints after every initialization step (directories, files, permissions, the privilege drop, listeners, overlays), as one write. It is one box with no inner dividers; with color enabled each line carries its emoji and the box is colored, and under a non-empty `NO_COLOR` (or any Plain condition below) it is raw text, the same lines without emoji, color or box.
+The banner prints after every initialization step (directories, files, permissions, the privilege drop, listeners, overlays), as one write; on the console only the step 21 lines and work that finishes later follow it ("Banner order"). It is one box with no inner dividers; with color enabled each line carries its emoji and the box is colored, and under a non-empty `NO_COLOR` (or any Plain condition below) it is raw text, the same lines without emoji, color or box.
 
 After the banner, in the same single write, on first run only: ONE line `Setup URL: {url}/server/{admin_path}/setup` (`cli.banner_setup_url_label`; `{url}` is the first resolved listening URL, so it carries `:{port}` whenever the port is not the protocol default and the link always reaches the server); the setup token itself is never part of this output and is disclosed only on an interactive operator TTY ("Setup-token delivery is separate from the startup banner"). Labels come from the i18n keys `cli.running_in_mode_label`, `cli.banner_running_as_label`, `cli.banner_listening_label`, `cli.banner_smtp_label`, `cli.banner_admin_token_label`, `cli.banner_shown_once`, `cli.banner_started_label`, `cli.banner_setup_url_label`; the strings above are the `en` values, lowercase, each followed by `: ` where the table shows a colon.
 
@@ -27684,9 +27693,9 @@ async fn resolve_vanity_url(state: &AppState, slug: &str) -> (&'static str, Stri
 ```rust
 // Vanity routes (lowest priority - registered last)
 let router = Router::new()
-    .route("/:slug", get(vanity_handler))
-    .route("/:slug/:sub", get(vanity_handler))
-    .route("/:slug/:sub/:item", get(vanity_handler));
+    .route("/{slug}", get(vanity_handler))
+    .route("/{slug}/{sub}", get(vanity_handler))
+    .route("/{slug}/{sub}/{item}", get(vanity_handler));
 ```
 
 **Custom Domain + Vanity URL (PART 36):**
@@ -33690,7 +33699,7 @@ body {
 
 **Footer contains (informational links):**
 - Standard pages: About, Privacy, Help (the report form exists but no page links to it; PART 16 → "Who can reach the form")
-- External links: GitHub
+- External links: GitHub, and Docs to the canonical docs URL (the documentation PART, "Canonical docs URL"; omitted only when none of them answers). A project with no admin UI carries its Docs link here
 - Branding: the platform attribution link and the project version, exactly as "Default Application Footer" shows them (the project name is the header brand link and the copyright notice is the one in `LICENSE.md`; neither is repeated in the footer)
 
 **Rule:** Every page template MUST include header, nav, and footer partials. No page may define its own.
@@ -35366,7 +35375,7 @@ When an admin edits `branding.content.footer` (or any other page content), show:
 | Element | Description |
 |---------|-------------|
 | Version | Links to `/server/{admin_path}/info` - shows project name and version |
-| Docs | External link to the canonical documentation host (Read the Docs or GitHub Pages, PART 30); omitted while no docs host is configured or its URL does not answer |
+| Docs | External link to the canonical docs URL (Read the Docs, else GitHub Pages, else the repository's `docs/`, PART 30); omitted only when none of them answers |
 | Status | Server health indicator (green/yellow/red) with status text |
 
 **Admin Footer Rules:**
@@ -39753,7 +39762,7 @@ fn get_default_agent_name() -> String {
 
 ### Scoped Agents API
 
-**OPTIONAL — This route set is included only when PART 33's Agent feature is declared in IDEA.md (`Component: agent`, see "Agent management") for external-node monitoring or remote management. Record `x-mounted-when: PART 33 Agent enabled`; when disabled, omit these routes and do not register them. The admin scope is always available when Agent is enabled; user scope additionally requires PART 34, and org scope requires PART 35.**
+**OPTIONAL — This route set is included only when PART 33's Agent feature is declared in IDEA.md (`Component: agent`, see "Agent management") for machines where a full server is not needed. Record `x-mounted-when: PART 33 Agent enabled`; when disabled, omit these routes and do not register them. The admin scope is always available when Agent is enabled; user scope additionally requires PART 34, and org scope requires PART 35.**
 
 Agents can belong to admin, user, or org scope. Same API pattern, different routes.
 
@@ -39777,8 +39786,13 @@ Agents can belong to admin, user, or org scope. Same API pattern, different rout
 | `{base}/register` | POST | Agent | Agent self-registration (one-time) |
 | `{base}/heartbeat` | POST | Agent | Agent health check / keepalive |
 | `{base}/report` | POST | Agent | Submit collected data (project-specific) |
+| `{base}/{name}/tasks[/{id}]` | GET, POST, DELETE | Account | Queue, list and cancel tasks (`tasks` capability only, "Task Queue") |
+| `{base}/tasks/claim`, `{base}/tasks/{id}[/logs]` | POST, PATCH | Agent | Claim, update and log tasks (`tasks` capability only) |
+| `{base}/channel` | GET | Agent | WebSocket upgrade (`stream` capability only) |
 | `{base}/policy` | GET | Agent | The signed instructions for this agent after `after_seq`, oldest first ("Server-to-Agent Instructions"); for every agent (a `send`-only agent has no instruction types and always gets an empty list) |
 | `{base}/agent/binaries/{project_name}-agent-{os}-{arch}` | GET | Agent | Download the agent binary for self-update ("Agent Auto-Update") |
+
+**Reserved agent names:** `register`, `heartbeat`, `report`, `policy`, `tasks`, `channel` and `agent` are route segments under `{base}`, so no agent is named them (a clash takes the `-2` suffix).
 
 **Token Access:**
 - Account tokens (`adm_`, `usr_`, `org_` with a scope other than `agent`): Full agent management (CRUD, view metrics)
@@ -39794,7 +39808,7 @@ Agents can belong to admin, user, or org scope. Same API pattern, different rout
 | **Report** | `POST {base}/report`, body `{"samples": [ ... ]}` with at most `collection.batch_size` samples, oldest first. That agent setting only chooses how many to send (default 100); the limit the server enforces is its own fixed maximum of 1,000 samples per report, never a value the agent controls: a larger batch answers `400 VALIDATION_FAILED` and stores nothing, and `limit.max_body_size` applies as to every request. One sample is one collection cycle: `recorded_at` (RFC 3339 UTC), the metric fields of `agent_metrics` and an optional `custom_metrics` JSON object. The server stores one `agent_metrics` row per sample, `custom_metrics` as JSON text. `collection.buffer_size` is how many samples the agent keeps while offline; the oldest are dropped first |
 | **Liveness** | An agent is `online` while a heartbeat or report arrived within the last 90 seconds (three missed 30-second heartbeats), `offline` after that, and `pending` until its first registration completes. The server derives `status` from `last_seen_at`; it is not agent-reported |
 | **Health** | `Error` when the agent is offline, or any of `cpu_percent`, `memory_percent`, `disk_percent` is 95 or higher; `Warn` when any is 80 or higher, or the newest sample is older than three times the agent's `interval_seconds` (stored from registration and every heartbeat), or its `policy_state` is `key_unknown`; otherwise `Good`. An agent with no samples yet is `Warn`. These are fixed constants, not settings |
-| **Tasks** | There is no task queue and no task API: an agent collects and reports. A project that needs server-assigned tasks defines that API itself in `IDEA.md` and `SPEC.md`; this template does not |
+| **Tasks** | Only an agent with the `tasks` capability has a queue ("Task Queue"); without it there is no task API |
 | **Split SQLite** | `agents` and `agent_metrics` live in `server.db` and `tokens` in `users.db`, so `agents.token_id` is a LOGICAL reference: a real foreign key only in a single remote database. The application enforces it: deleting an agent deletes its token row, revoking the token sets the agent `offline` and the daily cleanup removes an agent whose token row is gone |
 
 **Examples:**
@@ -46257,8 +46271,6 @@ This allows any port configuration without service file changes.
 ```ini
 [Unit]
 Description={project_name} service
-# Canonical docs URL (PART 30 item 7): written only when a docs host is configured and answers, otherwise omitted
-Documentation=https://{project_org}.github.io/{project_name}
 After=network-online.target
 Wants=network-online.target
 
@@ -46294,6 +46306,8 @@ ReadWritePaths=-/usr/local/bin
 [Install]
 WantedBy=multi-user.target
 ```
+
+**`Documentation=` line:** the generated unit adds `Documentation={docs_url}` after `Description=` (PART 30 item 7: Read the Docs, else GitHub Pages, else the repository's `docs/`). Only when none of them answers, the unit has no `Documentation=` line.
 
 ### OpenRC (Alpine, Gentoo, Devuan)
 
@@ -46888,7 +46902,7 @@ COMMIT_ID := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 #   2. Environment variable: OFFICIAL_SITE=<url>
 #   3. Empty (no public-site metadata configured)
 # NEVER infer from project name, domain, or any other source
-OFFICIAL_SITE := $(shell [ -f site.txt ] && cat site.txt || echo "${OFFICIAL_SITE:-}")
+OFFICIAL_SITE := $(shell [ -f site.txt ] && head -n 1 site.txt || echo "${OFFICIAL_SITE:-}")
 
 # Rust env vars passed to container for build-info embedding
 RUSTFLAGS_EXTRA ?=
@@ -47106,7 +47120,7 @@ test:
 		cargo clippy -- -D warnings && \
 		cargo audit && \
 		cargo deny check advisories && \
-		cargo test --lib --no-fail-fast && \
+		cargo test --no-fail-fast && \
 		cargo llvm-cov --summary-only --fail-under-lines 60"
 	@echo "Tests complete - Coverage >= 60% required ✓"
 	@echo "Running the binary checks (start, --help, --version, CLI)..."
@@ -47244,7 +47258,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 3. Checks formatting via `cargo fmt --check`
 4. Checks lints via `cargo clippy -- -D warnings`
 5. Checks dependency advisories via `cargo audit` and `cargo deny check advisories` (a REVIEWED exception list is the only way past a finding: an advisory with no fixed release in a crate the template requires, such as RUSTSEC-2023-0071 for `rsa` through `pgp` and `openidconnect`, is listed in `deny.toml` `[advisories] ignore` and `.cargo/audit.toml` with its ID, the reason, the crate that pulls it in and a review date no more than 180 days ahead; an expired date fails the gate, and an advisory that has a fixed release is never listed, the dependency is updated instead), and lints `tests/*.sh` with `shellcheck` and `shfmt -d -i 2 -ci` (run in the Go image, which carries them)
-6. Runs `cargo test --lib --no-fail-fast` for fast parallel test execution
+6. Runs `cargo test --no-fail-fast` for fast parallel test execution
 7. Enforces 60% line coverage via `cargo llvm-cov`
 8. Container removed after completion (`--rm`)
 9. Then runs `./tests/run_tests.sh` (the basic tier of Phase 2): it builds the local-platform debug binaries and checks that the server starts without errors and that `--help`, `--version` and the CLI work
@@ -47257,7 +47271,7 @@ All Docker builds mount host directories to persist the Cargo download caches, s
 | Command | Purpose | Output | When to Use |
 |---------|---------|--------|-------------|
 | `make build` | **Debug binaries** | `$PROJECT_TMP_DIR/rust/bin/` (all 7 platforms) | Active coding, debugging, cross-platform verification |
-| `make test` | **Phase 1 + Phase 2 basic tier** | Coverage report | Before commits; after code changes |
+| `make test` | **Phase 1 + Phase 2 basic tier** | Coverage report | Once, after all related changes are made, before the commit |
 | `make release` | **Production binaries** | `$PROJECT_TMP_DIR/rust/release/` (all 7 platforms, source archive, checksums) | Checking the production artifacts locally |
 | `make docker` | **Container image** | Local image store | Container deployment |
 | `make clean` | **Housekeeping** | removes `$PROJECT_TMP_DIR/rust/bin/` and `$PROJECT_TMP_DIR/rust/release/` | Fresh start |
@@ -47663,7 +47677,7 @@ All images MUST carry these labels — applied at build time by CI (workflow `la
 | `org.opencontainers.image.revision` | `${COMMIT_ID}` (ARG) |
 | `org.opencontainers.image.url` | `{PLATFORM_REPO_URL}` |
 | `org.opencontainers.image.source` | `{PLATFORM_REPO_URL}` |
-| `org.opencontainers.image.documentation` | `{PLATFORM_REPO_URL}` |
+| `org.opencontainers.image.documentation` | `{docs_url}` (never the repository root: that is `url` and `source`) |
 | `org.opencontainers.image.vcs-type` | `Git` |
 | `com.github.containers.toolbox` | `false` |
 
@@ -50336,7 +50350,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -50353,7 +50367,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -50447,7 +50461,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -50464,7 +50478,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -50634,7 +50648,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -50651,7 +50665,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/tree/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -51710,7 +51724,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -51727,7 +51741,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -51828,7 +51842,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -51845,7 +51859,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -52021,7 +52035,7 @@ jobs:
             org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             org.opencontainers.image.licenses=MIT
             maintainer={maintainer_name} <{maintainer_email}>
             org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -52038,7 +52052,7 @@ jobs:
             manifest:org.opencontainers.image.revision=${{ env.COMMIT_ID }}
             manifest:org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             manifest:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            manifest:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}
+            manifest:org.opencontainers.image.documentation=${{ vars.DOCS_URL || format('{0}/{1}/src/branch/main/docs', github.server_url, github.repository) }}
             manifest:org.opencontainers.image.licenses=MIT
             manifest:maintainer={maintainer_name} <{maintainer_email}>
             manifest:org.opencontainers.image.schema-version=${{ env.VERSION }}
@@ -52091,7 +52105,7 @@ jobs:
 - Most GitHub Actions work on Gitea/Forgejo with minimal changes
 - Use `secrets.GITEA_TOKEN` or `secrets.FORGEJO_TOKEN` for API calls (releases, commit status)
 - The container registry rejects the job token: `docker login` uses `secrets.PKG_REGISTRY_TOKEN`, a package-scoped token stored as a repository or organization secret, with user `vars.PKG_REGISTRY_USER` falling back to `github.actor`; secret and variable names must not start with `GITEA_` or `GITHUB_`
-- Every publishing workflow also pushes the same tags to a third-party registry when `DOCKER_USERNAME` is set: host `DOCKER_REGISTRY` (default `docker.io`), namespace `DOCKER_ORG` falling back to `DOCKER_USERNAME`, and the secret `DOCKER_TOKEN`. On GitHub, Gitea and Forgejo the names are repository or organization variables plus the secret; on GitLab they are CI/CD variables; on Jenkins they are environment values plus a `DOCKER_TOKEN` string credential. Without `DOCKER_USERNAME` these steps are skipped.
+- Every publishing workflow also pushes the same tags to a third-party registry when `DOCKER_USERNAME` is set: host `DOCKER_REGISTRY` (default `docker.io`), namespace `DOCKER_ORG` falling back to `DOCKER_USERNAME`, and the secret `DOCKER_TOKEN`. On GitHub, Gitea and Forgejo the names are repository or organization variables plus the secret; on GitLab they are CI/CD variables; on Jenkins `DOCKER_USERNAME`, `DOCKER_REGISTRY` and `DOCKER_ORG` are environment values and the token is a Secret text credential whose ID in the credentials store is `DOCKER_TOKEN`, bound with `withCredentials` to the `DOCKER_TOKEN` variable. Without `DOCKER_USERNAME` these steps are skipped.
 - Works with gitea.com, self-hosted Gitea, and self-hosted Forgejo
 - Container registry auto-detected from server URL (e.g., `git.example.com/owner/repo`)
 - Self-hosted runners: change `runs-on: ubuntu-26.04` to your runner label
@@ -52800,7 +52814,7 @@ docker:build:
         --label "org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --label "org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --label "org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --label "org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --label "org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --label "maintainer={maintainer_name} <{maintainer_email}>" \
         --label "org.opencontainers.image.schema-version=${VERSION}" \
         --label "org.opencontainers.image.vcs-type=Git" \
@@ -52816,7 +52830,7 @@ docker:build:
         --annotation "manifest:org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --annotation "manifest:org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --annotation "manifest:org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --annotation "manifest:org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
         --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
         --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -52888,7 +52902,7 @@ docker:build-aio:
         --label "org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --label "org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --label "org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --label "org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --label "org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --label "maintainer={maintainer_name} <{maintainer_email}>" \
         --label "org.opencontainers.image.schema-version=${VERSION}" \
         --label "org.opencontainers.image.vcs-type=Git" \
@@ -52904,7 +52918,7 @@ docker:build-aio:
         --annotation "manifest:org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --annotation "manifest:org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --annotation "manifest:org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --annotation "manifest:org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
         --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
         --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -52967,7 +52981,7 @@ docker:build-devel:
         --label "org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --label "org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --label "org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --label "org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --label "org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --label "maintainer={maintainer_name} <{maintainer_email}>" \
         --label "org.opencontainers.image.schema-version=${VERSION}" \
         --label "org.opencontainers.image.vcs-type=Git" \
@@ -52982,7 +52996,7 @@ docker:build-devel:
         --annotation "manifest:org.opencontainers.image.revision=${CI_COMMIT_SHA:0:7}" \
         --annotation "manifest:org.opencontainers.image.url=${CI_PROJECT_URL}" \
         --annotation "manifest:org.opencontainers.image.source=${CI_PROJECT_URL}" \
-        --annotation "manifest:org.opencontainers.image.documentation=${CI_PROJECT_URL}" \
+        --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL:-${CI_PROJECT_URL}/-/tree/main/docs}" \
         --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
         --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
         --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -53134,16 +53148,19 @@ pipeline {
         // Jenkins credentials ID
         GIT_CREDENTIALS_ID = 'github-token'
         REGISTRY = "ghcr.io/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+        DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/tree/main/docs"
 
         // ----- GITEA / FORGEJO (self-hosted) -----
         // GIT_FQDN = 'git.example.com'  // Your Gitea/Forgejo domain
         // GIT_CREDENTIALS_ID = 'gitea-token'  // Jenkins credentials ID
         // REGISTRY = "${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+        // DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/src/branch/main/docs"
 
         // ----- GITLAB (gitlab.com or self-hosted) -----
         // GIT_FQDN = 'gitlab.com'  // or your self-hosted GitLab domain
         // GIT_CREDENTIALS_ID = 'gitlab-token'  // Jenkins credentials ID
         // REGISTRY = "registry.${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+        // DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/-/tree/main/docs"
 
         // ----- DOCKER HUB OR ANOTHER THIRD-PARTY REGISTRY -----
         // Keep the provider block above; also set DOCKER_USERNAME here and add the DOCKER_TOKEN credential: the same tags are copied there
@@ -53960,7 +53977,7 @@ pipeline {
                             --label "org.opencontainers.image.revision=${COMMIT_ID}" \
                             --label "org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --label "org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --label "org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --label "org.opencontainers.image.documentation=${DOCS_URL}" \
                             --label "maintainer={maintainer_name} <{maintainer_email}>" \
                             --label "org.opencontainers.image.schema-version=${VERSION}" \
                             --label "org.opencontainers.image.vcs-type=Git" \
@@ -53976,7 +53993,7 @@ pipeline {
                             --annotation "manifest:org.opencontainers.image.revision=${COMMIT_ID}" \
                             --annotation "manifest:org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --annotation "manifest:org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --annotation "manifest:org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL}" \
                             --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
                             --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
                             --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -54053,7 +54070,7 @@ pipeline {
                             --label "org.opencontainers.image.revision=${COMMIT_ID}" \
                             --label "org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --label "org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --label "org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --label "org.opencontainers.image.documentation=${DOCS_URL}" \
                             --label "maintainer={maintainer_name} <{maintainer_email}>" \
                             --label "org.opencontainers.image.schema-version=${VERSION}" \
                             --label "org.opencontainers.image.vcs-type=Git" \
@@ -54069,7 +54086,7 @@ pipeline {
                             --annotation "manifest:org.opencontainers.image.revision=${COMMIT_ID}" \
                             --annotation "manifest:org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --annotation "manifest:org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --annotation "manifest:org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL}" \
                             --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
                             --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
                             --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -54130,7 +54147,7 @@ pipeline {
                             --label "org.opencontainers.image.revision=${COMMIT_ID}" \
                             --label "org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --label "org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --label "org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --label "org.opencontainers.image.documentation=${DOCS_URL}" \
                             --label "maintainer={maintainer_name} <{maintainer_email}>" \
                             --label "org.opencontainers.image.schema-version=${VERSION}" \
                             --label "org.opencontainers.image.vcs-type=Git" \
@@ -54145,7 +54162,7 @@ pipeline {
                             --annotation "manifest:org.opencontainers.image.revision=${COMMIT_ID}" \
                             --annotation "manifest:org.opencontainers.image.url=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
                             --annotation "manifest:org.opencontainers.image.source=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
-                            --annotation "manifest:org.opencontainers.image.documentation=https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}" \
+                            --annotation "manifest:org.opencontainers.image.documentation=${DOCS_URL}" \
                             --annotation "manifest:maintainer={maintainer_name} <{maintainer_email}>" \
                             --annotation "manifest:org.opencontainers.image.schema-version=${VERSION}" \
                             --annotation "manifest:org.opencontainers.image.vcs-type=Git" \
@@ -54219,16 +54236,19 @@ In the Jenkinsfile, uncomment the appropriate block:
 GIT_FQDN = 'github.com'
 GIT_CREDENTIALS_ID = 'github-token'
 REGISTRY = "ghcr.io/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/tree/main/docs"
 
 // ----- GITEA / FORGEJO (self-hosted) -----
 // GIT_FQDN = 'git.example.com'
 // GIT_CREDENTIALS_ID = 'gitea-token'
 // REGISTRY = "${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+// DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/src/branch/main/docs"
 
 // ----- GITLAB (gitlab.com or self-hosted) -----
 // GIT_FQDN = 'gitlab.com'
 // GIT_CREDENTIALS_ID = 'gitlab-token'
 // REGISTRY = "registry.${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}".toLowerCase()
+// DOCS_URL = "https://${GIT_FQDN}/${PROJECT_ORG}/${INTERNAL_NAME}/-/tree/main/docs"
 ```
 
 ### Triggers Comparison
@@ -54634,7 +54654,7 @@ A script that starts a container, sidecar or network records each exact name and
 - Tests project-specific functionality (from IDEA.md)
 - Run the basic tier with `./tests/run_tests.sh` (it runs `docker.sh` only); `incus.sh`, `virt.sh` and `e2e.sh` are separate, explicit runs by the developer
 - A `tests/*.sh` script never calls `make`: `make test` runs `run_tests.sh`, so a script that called `make build` would make the Makefile gate depend on itself. A script that needs a binary builds its own local-platform debug binary with the direct toolchain-container command of "Testing Workflow" step 1; `make build` there is for a developer or an AI session, never for a script
-- `./tests/*` means executable shell scripts in the repository-root `tests/` directory
+- `./tests/*.sh` means the executable shell scripts in the repository-root `tests/` directory; the same directory holds the Cargo integration tests (`tests/*.rs`)
 - Minimum required scripts: `./tests/run_tests.sh`, `./tests/docker.sh`, `./tests/incus.sh`, `./tests/e2e.sh` (browser E2E — see "Browser E2E Testing" below; standalone entry point, not invoked by `./tests/run_tests.sh`). `./tests/virt.sh` is OPTIONAL (a project adds it only when a clean OS in a real VM is needed) and is also standalone
 - Additional helper scripts are allowed (for example `./tests/test_content_negotiation.sh`)
 - These scripts complement integration coverage; they do **NOT** replace required Rust unit tests in `#[cfg(test)]` modules
@@ -55250,7 +55270,7 @@ fi
 
 **ALL projects MUST have these test scripts in `tests/` directory (`tests/virt.sh` is OPTIONAL: only a project that needs clean-OS VM testing has it):**
 
-**Definition:** Everywhere in this specification, `./tests/*` means executable shell scripts under the repository-root `tests/` directory. It does **not** refer to Rust `*_test.rs` files or `#[cfg(test)]` modules.
+**Definition:** the repository-root `tests/` directory holds two things. `./tests/*.sh`, the meaning of "test scripts" everywhere in this specification, are executable shell scripts that run the built binary. `tests/*.rs` are Cargo integration tests (public API of the library, in-process routers and databases), which `cargo test` and so `make test` run. Unit tests stay beside the code in `#[cfg(test)]` modules.
 
 | Script | Purpose | Container | Tests |
 |--------|---------|-----------|-------|
@@ -56924,8 +56944,8 @@ Documentation uses MkDocs Material theme with dark/light/auto switching.
 3. Standalone projects may use just `{project_name}`
 4. Custom domains require RTD paid plan or manual DNS setup
 5. **Before the RTD project exists:** set `site_url` to the predictable default `https://{project_org}-{project_name}.readthedocs.io` and create the RTD project under the name `{project_org}-{project_name}` so the two match. When the dashboard later shows a different URL (name taken, custom domain), correct `site_url`, the README badge and the links in ONE commit. Never commit an empty `site_url` or a placeholder such as `{RTD_URL}`
-6. **No docs host configured:** the RTD project with its webhook or API token, and GitHub Pages (Settings → Pages → Source `GitHub Actions`, plus the repository variable `DOCS_PAGES` set to `true`), are owner actions; never create, invent or require them, and no workflow, build or test needs an RTD token or a live docs site. A host counts as configured only while its URL answers. With no host configured: `docs/`, `mkdocs.yml`, `.readthedocs.yaml` and `docs/requirements.txt` are still written in full; the local MkDocs build (`mkdocs build`) is the documentation gate; `site_url` keeps the predictable default of item 5; the README docs badge, the admin footer Docs link and every other link to a docs URL are omitted (never a placeholder, never `docs-unknown`, never an unanswered URL); report it once as an owner follow-up (`docs host not configured`), never as a failed gate. **A Read the Docs token is never part of the project:** it is never written to the repository, `.readthedocs.yaml`, `mkdocs.yml`, `docs/`, `secrets.yml`, a workflow file, a log, a report or the commit message. If the owner has put one in their own environment (a shell variable or the CI secret store), the only use is ONE optional read-only validity check against the Read the Docs API, reported as `valid`, `invalid` or `unreachable` and never with the value; with no token set the check is skipped and reported as `docs host not configured`. The check is never a gate. When a host exists and answers, add its badge and links in ONE commit.
-7. **Canonical host:** with both hosts configured the RTD URL is canonical (`site_url`, the admin footer link); with only GitHub Pages configured, `site_url` and the footer link are `https://{project_org}.github.io/{project_name}`. GitHub Pages is published by `.github/workflows/docs.yml` (below) and exists only on GitHub; on GitLab, Gitea and Forgejo the host is Read the Docs.
+6. **No docs host configured:** the RTD project with its webhook or API token, and GitHub Pages (Settings → Pages → Source `GitHub Actions`, plus the repository variable `DOCS_PAGES` set to `true`), are owner actions; never create, invent or require them, and no workflow, build or test needs an RTD token or a live docs site. A host counts as configured only while its URL answers. With no host configured: `docs/`, `mkdocs.yml`, `.readthedocs.yaml` and `docs/requirements.txt` are still written in full; the local MkDocs build (`mkdocs build`) is the documentation gate; `site_url` keeps the predictable default of item 5; the repository is the documentation source: the README docs badge, the footer Docs link and every other docs link point to `{repo_docs_url}` (item 7), and are omitted only when that URL does not answer without a login (a private repository); report it once as an owner follow-up (`docs host not configured`), never as a failed gate. **A Read the Docs token is never part of the project:** it is never written to the repository, `.readthedocs.yaml`, `mkdocs.yml`, `docs/`, `secrets.yml`, a workflow file, a log, a report or the commit message. If the owner has put one in their own environment (a shell variable or the CI secret store), the only use is ONE optional read-only validity check against the Read the Docs API, reported as `valid`, `invalid` or `unreachable` and never with the value; with no token set the check is skipped and reported as `docs host not configured`. The check is never a gate. When a host exists and answers, add its badge and links in ONE commit.
+7. **Canonical docs URL (`{docs_url}`), first that applies:** (1) Read the Docs when its URL answers; (2) GitHub Pages when its URL answers (GitHub only, published by `.github/workflows/docs.yml` below); (3) the repository's `docs/` on the default branch, `{repo_docs_url}`: `{repo_url}/tree/{default_branch}/docs` on GitHub, `{repo_url}/-/tree/{default_branch}/docs` on GitLab, `{repo_url}/src/branch/{default_branch}/docs` on Gitea and Forgejo. With both hosts configured Read the Docs is canonical. `site_url` in `mkdocs.yml` follows 1 and 2 and otherwise keeps the predictable default of item 5: the repository is never a `site_url` The image `org.opencontainers.image.documentation` label and annotation are `{docs_url}`, not the repository root. CI receives it as the repository variable `DOCS_URL` (GitLab: a CI/CD variable; Jenkins: the `DOCS_URL` line of the `environment` block), which the owner sets when a docs host answers; without it the workflows use the repository's `docs/` tree.
 
 ## Required Files
 
@@ -60903,7 +60923,9 @@ Because the PROXY header is sent on every connection, the `HiddenServicePort` ta
 ```toml
 [dependencies]
 # HTTP client with SOCKS5 proxy support for Tor outbound
-reqwest = { version = "0.12", features = ["socks"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "socks", "rustls-no-provider"] }
+# Mozilla root certificates for tls_certs_only
+webpki-root-certs = "1"
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 # Structured logging
@@ -61681,7 +61703,7 @@ i2p:
 - **Never inferred from the binary** — outside a container it needs an explicit config/flag/env; in a container the built-in default is on (computed from container detection, never an image variable).
 - Model A uses the external `i2pd` binary (not embedded), keeping the single static binary dependency-free.
 - Model B needs no dependency — SAMv3 is spoken over a plain `tokio::net::TcpStream`.
-- **App handles EVERYTHING** for Model A — directory creation, permissions, `i2pd.conf` generation, i2pd process management, the destination key. For Model B the external router owns tunnels; the app owns only the SAM session and the persisted destination key.
+- **App handles EVERYTHING** for Model A — directory creation, permissions, `i2pd.conf` generation, i2pd process management, the destination key. For Model B the external router owns its own configuration and any tunnels defined in it; the app owns the SAM session (`SESSION CREATE` on the control socket and the `STREAM FORWARD` definition on a second socket) and the persisted destination key.
 - **I2P directories are NOT configurable** — always derived: config `{config_dir}/i2p/`, data `{data_dir}/i2p/`, log `{log_dir}/i2pd.log` (Model A only).
 
 ### Provider Model
@@ -62749,7 +62771,7 @@ Every server MUST have a companion client. The client provides terminal-based ac
 - CI/CD pipelines
 - Power users who prefer terminal
 
-**Agent remains optional** - only needed for monitoring, remote management, or similar projects (see "When Agent is Needed" section).
+**Agent remains optional** - only needed where part of the product runs on, or observes, a machine that needs no full server (see "When Agent is Needed" section).
 
 When a project includes a client, it provides a terminal-based interface for interacting with the server. The client supports both standard command-line usage and an interactive TUI (Terminal User Interface) mode.
 
@@ -65784,6 +65806,7 @@ use url::Url;
 
 // build_api_url constructs a properly encoded API URL.
 // ALWAYS use this function - NEVER format!() with user input in URL paths.
+// Every {name} of path is replaced from path_params, {api_version} included: callers pass the client's configured server.api_version
 pub fn build_api_url(
     base_url: &str,
     path: &str,
@@ -65847,7 +65870,9 @@ pub fn build_query_string(params: &HashMap<&str, &str>) -> String {
 let bad_url = format!("{}/api/{api_version}/users/{}/pastes", server_url, username);
 
 // ALWAYS do this - properly encoded
+// api_version is server.api_version of cli.yml or agent.yml
 let mut path_params = HashMap::new();
+path_params.insert("api_version", api_version.as_str());
 path_params.insert("username", username.as_str());
 let good_url = build_api_url(
     &server_url,
@@ -65857,6 +65882,8 @@ let good_url = build_api_url(
 )?;
 
 // With query parameters
+let mut search_path_params = HashMap::new();
+search_path_params.insert("api_version", api_version.as_str());
 let mut query_params = HashMap::new();
 query_params.insert("q", search_term.as_str());
 query_params.insert("limit", "10");
@@ -65864,13 +65891,14 @@ query_params.insert("lang", language.as_str());
 let search_url = build_api_url(
     &server_url,
     "/api/{api_version}/search",
-    None,
+    Some(&search_path_params),
     Some(&query_params),
 )?;
 
 // For single segments
 let path = format!(
-    "/api/{{api_version}}/users/{}/pastes",
+    "/api/{}/users/{}/pastes",
+    encode_path_segment(&api_version),
     encode_path_segment(&username)
 );
 ```
@@ -65910,13 +65938,14 @@ use crate::common::urlutil::{build_api_url, encode_path_segment};
 
 pub struct ApiClient {
     base_url: String,
+    api_version: String,
     http_client: Client,
     user_agent: String,
     token: Option<String>
 }
 
 impl ApiClient {
-    pub fn new(base_url: &str, token: Option<String>) -> Self {
+    pub fn new(base_url: &str, api_version: &str, token: Option<String>) -> Self {
         let user_agent = crate::client::identity::get_user_agent();
         let http_client = Client::builder()
             .timeout(std::time::Duration::from_secs(30))
@@ -65926,6 +65955,7 @@ impl ApiClient {
 
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
+            api_version: api_version.to_string(),
             http_client,
             user_agent,
             token
@@ -65939,6 +65969,7 @@ impl ApiClient {
         resource_type: &str,
     ) -> Result<ApiResponse, ApiError> {
         let mut path_params = HashMap::new();
+        path_params.insert("api_version", self.api_version.as_str());
         path_params.insert("username", username);
         path_params.insert("resource", resource_type);
         let api_url = build_api_url(
@@ -65957,13 +65988,15 @@ impl ApiClient {
         limit: u32,
     ) -> Result<ApiResponse, ApiError> {
         let limit_str = limit.to_string();
+        let mut search_path_params = HashMap::new();
+        search_path_params.insert("api_version", self.api_version.as_str());
         let mut query_params = HashMap::new();
         query_params.insert("q", query);
         query_params.insert("limit", limit_str.as_str());
         let api_url = build_api_url(
             &self.base_url,
             "/api/{api_version}/search",
-            None,
+            Some(&search_path_params),
             Some(&query_params),
         )?;
         self.do_api_request("GET", &api_url, None).await
@@ -66576,76 +66609,103 @@ Server Version: {project_version} (compatible)
 
 ## Agent Binary (OPTIONAL - NON-NEGOTIABLE WHEN IMPLEMENTED)
 
-**Agent is OPTIONAL and only needed for very specific project types.** Most projects do NOT need an agent.
+**Agent is OPTIONAL.** Most projects do NOT need one.
+
+**An agent is a headless, lighter part of the server, placed where a full server is not needed.** The server stays the one place that owns accounts, settings, data and decisions; the agent does one bounded job on another machine. It has no web UI, no admin panel, no setup wizard and no cluster membership. A task queue and a remote shell exist only in a project whose product needs them (a CI runner, automation, remote access, a SIEM), declared as capabilities. It dials out to the server, enrolls with a token the server issued, reports, and applies only what it declares.
+
+**An agent has the capabilities its project needs, and no others.** IDEA.md `### Agent` lists them; the server offers and the agent accepts only what is listed.
+
+| Capability | What it adds | Contract |
+|------------|--------------|----------|
+| `report` | Heartbeat, metrics and results (every agent) | "Agent protocol contract" |
+| `instructions` | Signed, declarative settings and desired state | "Server-to-Agent Instructions" |
+| `service` | Serves part of the product on its own ports | "Agent listeners" |
+| `stream` | Live traffic over a connection the agent opens | "Streaming channel" |
+| `tasks` | A task queue: jobs, builds, automation | "Task Queue" |
+| `shell` | Remote shell and interactive sessions | "Remote Shell" |
+
+| An agent never | Why |
+|----------------|-----|
+| Does anything its project did not declare | A send-only monitor must not be usable as a shell |
+| Accepts unsigned work from the server | TLS alone does not prove who issued it |
+| Lets the server raise what the host administrator has switched off | The host's `agent.yml` has the last word |
+| Owns accounts, settings or data of record | The server stays the authority |
 
 ### When Agent is Needed vs Not Needed
 
-**Key Question: Does the server need to reach INTO remote machines to collect data or execute commands?**
+**Key question: does part of the product have to run on, or observe, a machine where a full server is not wanted?**
 
-| Scenario | Agent Needed? | Why |
+| Scenario | Agent needed? | Why |
 |----------|---------------|-----|
-| Server collects CPU/RAM/disk from 50 machines | ✅ YES | Agent runs on each machine, pushes metrics |
-| Users upload files via web form | ❌ NO | User initiates, server receives |
-| API serves random quotes | ❌ NO | Server has all data locally |
-| Execute shell commands on remote servers | ✅ YES | Agent receives commands, executes locally |
-| CI/CD pipeline runner on build machines | ✅ YES | Agent pulls jobs, runs builds |
-| Pastebin with user submissions | ❌ NO | Pull-based, users push data |
-| Centralized log aggregation | ✅ YES | Agent tails local logs, ships to server |
-| Weather API (fetches from external sources) | ❌ NO | Server fetches, no machine access needed |
-| Backup orchestration across servers | ✅ YES | Agent runs backup commands locally |
-| Git hosting (Gitea, Forgejo) | ❌ NO | Users push/pull via git protocol |
+| A small appliance in a branch office must answer DNS even when the server is offline | ✅ YES | Part of the service runs there |
+| Users want measurements taken from their own machines | ✅ YES | The measurement only exists on that machine |
+| Workloads must be spread over extra hosts | ✅ YES | The agent provides the capacity |
+| The server needs inventory and health of managed hosts | ✅ YES | Only a process on the host can read it |
+| A network segment the server cannot reach must be checked from inside | ✅ YES | The check has to start there |
+| Users upload files through a web form | ❌ NO | The user connects to the server |
+| The API serves data it already holds | ❌ NO | Nothing runs elsewhere |
+| The server fetches data from external services | ❌ NO | The server does the request itself |
+| A full second copy of the service is wanted | ❌ NO | That is cluster mode, not an agent |
+
+### Agent Shapes
+
+One agent may combine shapes; IDEA.md `### Agent` says which it has.
+
+| Shape | What it does | Direction | Listens | Typical privileges and placement | Server unreachable |
+|-------|--------------|-----------|---------|----------------------------------|--------------------|
+| **Reporting** | Measures and sends; applies nothing | `send` | Nothing | `service-user`, host | Buffers within a bound, drops the oldest |
+| **Host** | Reports on the machine; applies declared collection or policy settings | `send` or `both` | Nothing | `root` where inventory needs it, host | Keeps the last policy and buffers |
+| **Service** | Runs part of the server's service near its users | `both` | Its protocol ports | `service-user` after binding, or `root` for host networking; host or container | Keeps serving the last applied state |
+| **Workload** | Provides capacity: runs the server's workloads on another machine | `both` | Nothing; dials out | `service-user`, or `root` to control a hypervisor; host | Running workloads continue; none are placed or moved |
 
 ### Project Examples: Agent vs No Agent
 
-**Projects that DO need an agent:**
+**Examples of projects with an agent, one row per job:**
 
-| Project Type | Example Names | What Agent Does |
-|--------------|---------------|-----------------|
-| **System Monitoring** | Zabbix, Nagios, Beszel, Netdata | Collects CPU, RAM, disk, network stats from each machine |
-| **Remote Desktop/Shell** | MeshCentral, RustDesk, Teleport | Provides remote access tunnel from the machine |
-| **Log Management** | Fluentd, Filebeat, Vector, Loki | Tails log files, ships to central server |
-| **CI/CD Runners** | GitLab Runner, GitHub Actions Runner, Drone | Pulls jobs from server, executes builds |
-| **Backup Agents** | Restic, Borg, Velero, Bacula | Runs backup commands, ships data to server |
-| **Config Management** | Puppet Agent, Salt Minion, CFEngine | Pulls and applies configuration from server |
-| **Security Scanning** | OSSEC, Wazuh, Falco, Lynis | Monitors files, processes, runs audits |
-| **Container Orchestration** | Kubernetes Kubelet, Nomad Client | Runs containers as directed by control plane |
-| **Network Monitoring** | Prometheus Node Exporter, Telegraf | Exposes machine metrics for scraping |
-| **Update Management** | Landscape Client, WSUS Client | Checks for and applies updates |
+| Product | Shape | What the agent does | What it is never given |
+|---------|-------|---------------------|------------------------|
+| DNS platform | Service | Serves the zones assigned to it, relays DHCP, applies block lists | Other zones, the management API |
+| Mail platform | Service | Accepts mail for verified domains, queues it, forwards it to the server | Mailboxes, filtering decisions |
+| Network gateway | Service | Runs DNS, DHCP, VPN and static routes on a remote appliance from a desired-state profile | Arbitrary firewall commands, a local policy editor |
+| VPN or tunnel product | Service | Terminates tunnels and applies the assigned address and filter rules | Changes to host networking outside its own interfaces and rules |
+| Cloud IDE | Workload | Runs user workspaces on extra machines and relays their terminals | A shell on the host |
+| Virtualization manager | Workload and host | Starts and stops assigned VMs and containers, reports host health | Storage, network or migration commands |
+| Directory and device management | Host | Reports inventory, packages, accounts and posture under a signed collection policy | File contents, credentials, logins |
+| Uptime monitor | Host and reporting | Reports host telemetry and runs its own checks against local services | Inbound ports on the monitored host |
+| Speed or network quality test | Reporting | Measures throughput, latency and loss from the user's machine | Other users' data, administration |
+| CI or hosting platform | Reporting | Reports health and metrics of managed machines | Jobs, builds or configuration |
+| Content delivery or cache | Service | Serves cached copies of the server's published content at a remote site | Authoring, accounts |
+| Kiosk or signage | Service | Shows the assigned playlist and keeps showing it offline | Any command beyond the declared playlist and schedule |
+| Sensor or meter collector | Reporting | Reads local devices and sends readings | Writes to the devices |
+| Backup target on a second site | Service | Receives encrypted backup copies and applies the declared retention | Decryption keys |
 
 **Projects that do NOT need an agent:**
 
-| Project Type | Example Names | Why No Agent |
-|--------------|---------------|--------------|
-| **Content APIs** | Jokes API, Quotes API, Facts API | Data is on server, clients just fetch |
-| **Pastebin/URL Shortener** | Hastebin, YOURLS, Shlink | Users push content, server stores it |
-| **Git Hosting** | Gitea, Forgejo, GitLab | Git protocol handles push/pull |
-| **Image Hosting** | Immich, Photoprism, Piwigo | Users upload, server stores/serves |
-| **Chat/Forum** | Mattermost, Discourse, Flarum | Users connect via web/API |
-| **Wiki/Docs** | Wiki.js, BookStack, Outline | Users edit via web interface |
-| **File Sharing** | Nextcloud, Seafile, FileBrowser | Web/WebDAV uploads, no machine access |
-| **Media Server** | Jellyfin, Plex, Navidrome | Serves content from local storage |
-| **Auth/SSO** | Authentik, Authelia, Keycloak | Applications connect to auth server |
-| **Status Pages** | Uptime Kuma, Gatus, Cachet | Server checks endpoints (pull-based) |
+| Project Type | Why No Agent |
+|--------------|--------------|
+| **Content APIs** (jokes, quotes, facts) | The data is on the server; clients fetch it |
+| **Pastebin / URL shortener** | Users push content and the server stores it |
+| **Git, image, file or media hosting** | Users upload and the server serves |
+| **Chat, forum, wiki** | Users connect through the web or API |
+| **Auth / SSO** | Applications connect to the auth server |
+| **Status page** | The server checks public endpoints itself |
 
 ### Agent Architecture Decision Tree
 
 ```
-Does your server need to:
+Must something happen on a machine other than the server's?
 │
-├─► Collect data FROM remote machines (metrics, logs, files)?
-│   └─► YES → Agent needed (runs on each machine, pushes to server)
+├─► NO  → no agent: users and clients connect to the server
 │
-├─► Execute commands ON remote machines (shell, backup, updates)?
-│   └─► YES → Agent needed (receives commands from server)
-│
-├─► Run jobs/tasks ON remote machines (builds, scans)?
-│   └─► YES → Agent needed (pulls jobs, executes locally)
-│
-├─► Provide remote access TO machines (shell, desktop, file transfer)?
-│   └─► YES → Agent needed (establishes reverse tunnel)
-│
-└─► Just serve an API/web interface that clients call?
-    └─► NO agent - users/clients connect TO your server
+└─► YES → Is it a whole second copy of the service?
+    │
+    ├─► YES → cluster mode, not an agent
+    │
+    └─► NO  → What happens there?
+        ├─► Something is measured or read        → Reporting or Host agent
+        ├─► Part of the service must run there   → Service agent
+        ├─► The server's workloads must run there → Workload agent
+        └─► The product runs jobs, commands or remote sessions there → agent with the `tasks` or `shell` capability
 ```
 
 ### Agent vs Webhook/API Callback
@@ -66654,99 +66714,95 @@ Does your server need to:
 
 | Mechanism | Direction | Use Case |
 |-----------|-----------|----------|
-| **Agent** | Machine ↔ Server (persistent) | Continuous metrics, remote commands, bidirectional |
-| **Webhook** | External → Server (triggered) | Event notifications, CI triggers |
+| **Agent** | Your own process on another machine ↔ server | A bounded job that must run there |
+| **Webhook** | External → Server (triggered) | Event notifications |
 | **API Poll** | Server → External (scheduled) | Weather data, external service status |
-
-**Agent = persistent daemon on remote machine communicating with central server**
 
 ### Agent Communication Patterns (CRITICAL)
 
-**Agents can SEND, RECEIVE, or BOTH depending on the project type.**
+**Every connection is opened by the agent. The direction says what travels over it.**
 
-**What this template builds.** The template implements the Send Only pattern plus ONE inbound channel: the closed, signed instruction poll ("Server-to-Agent Instructions"). An agent collects and reports, and may poll signed instructions of the types the project defines in the `### Agent` subsection of IDEA.md; there is no task queue, no task API, no job definitions and no remote shell. The Receive Only and Bidirectional rows and the examples below (CI/CD runners, remote management, orchestration, backup, SIEM) describe what a project MAY define for itself in IDEA.md and SPEC.md, with the requirements listed for bidirectional agents; the template builds none of them. When IDEA.md defines no instruction types the catalogue is EMPTY: `{base}/policy` answers an empty list and an agent never accepts or runs an instruction.
+**What this template builds.** The template implements `send`, plus one inbound channel for `receive` and `both`: the closed, signed instruction poll ("Server-to-Agent Instructions"). An agent collects and reports, and applies signed instructions of the types the project defines in the `### Agent` subsection of IDEA.md; the task queue and the remote shell are built only for the capabilities `tasks` and `shell`. When IDEA.md defines no instruction types the catalogue is EMPTY: `{base}/policy` answers an empty list and an agent never accepts or runs an instruction.
+
+**Streaming channel (only when IDEA.md declares it).** A workload or service agent whose product needs live traffic (a terminal or desktop inside a workload, previews, file transfer) keeps one WebSocket open to the server (`GET {base}/channel`, its agent token). The traffic is session data for a workload that a signed instruction already created on that agent: it never creates, changes or removes anything, never reaches the host, and the server checks the user's access before relaying it. Frames are bounded in size, the agent accepts only its own workloads, and every session is audited. IDEA.md or SPEC.md defines the streams, the frame format and the limits.
 
 **Agent listeners.** The agent opens no listener by default. Only a project whose IDEA.md `### Agent` subsection declares an inbound protocol gets one. Each listener of the declared protocol follows the server listener rules ("Raw Protocol Ports (Non-HTTP Listeners)": "Per-protocol config" and "Listener profiles"): its own address and port keys (`{proto}.address` and `{proto}.port`, or `{proto}.{profile}.address` and `{proto}.{profile}.port` for a protocol with profiles such as SMTP's `mx`, `submission` and `smtps`), the flags `--address` and `--port` (one listener) or `--{profile}-address` and `--{profile}-port` (several) and the environment variable `{PROTO}_PORT` (`{PROTO}_{PROFILE}_PORT`, for example `SMTP_SUBMISSION_PORT`). These rows belong to the project: IDEA.md `### Agent` lists them, and they are added to the Agent Configuration Key Reference, the flag table and the environment list, which are complete for the template's own rows and are never otherwise open. Only an HTTP listener serves `/healthz` and `/api/{api_version}/healthz`; a raw protocol such as SMTP never shares its socket with HTTP (the protocol greeting and an HTTP response cannot both be the first bytes), so an agent with a raw listener has no health URL and its health is `--status`.
 
+| Direction | What travels | Example |
+|-----------|--------------|---------|
+| `send` | Agent → server: reports, metrics, heartbeats | Speed test, sensor collector |
+| `receive` | Server → agent: signed settings, with a minimal outcome back | Signage playlist, cache content |
+| `both` | Reports up and signed instructions down | DNS or mail node, workspace host, gateway appliance |
 
-| Pattern | Direction | Description |
-|---------|-----------|-------------|
-| **Send Only** | Agent → Server | Agent pushes data to server (metrics, logs, status) |
-| **Receive Only** | Server → Agent | Agent receives commands/config from server |
-| **Bidirectional** | Agent ↔ Server | Agent both sends data AND receives commands |
+| If your agent needs to... | Direction |
+|---------------------------|-----------|
+| Only report | `send` |
+| Only apply what the server publishes | `receive` |
+| Report and apply settings or desired state | `both` |
+| Run the server's workloads on its machine | `both` |
 
-#### Send Only (Agent → Server)
+### Agent Examples by Kind
 
-Agent collects local data and pushes to server. Server does NOT send commands back.
+Use these to choose capabilities for a new project. A kind is a starting point: a project combines what it needs.
 
-| Project Type | Examples | What Agent Sends |
-|--------------|----------|------------------|
-| **Metrics Collection** | Beszel Agent, Telegraf, collectd | CPU, RAM, disk, network stats |
-| **Log Shipping** | Filebeat, Fluentd, Vector, Promtail | Log entries, parsed logs |
-| **Health Reporting** | Consul Agent (client mode), Serf | Node health, service status |
-| **Event Streaming** | Kafka producers, NATS publishers | Application events |
-| **Uptime Monitoring** | Uptime Kuma push mode, Healthchecks.io | Heartbeats, alive signals |
+#### Send (Agent → Server)
 
-**Characteristics:**
-- Simple, stateless agents
-- Server is passive receiver
-- Agent initiates all communication
-- No command execution on agent
-- Lower security risk (no remote code execution)
+| Kind | Examples | What the agent sends |
+|------|----------|----------------------|
+| **System metrics** | Beszel, Netdata, Glances, Telegraf, collectd | CPU, memory, disk, network, temperatures, processes |
+| **Metrics endpoint** | Prometheus Node Exporter, windows_exporter | Metrics for scraping (needs a declared listener) |
+| **Log shipping** | Filebeat, Fluent Bit, Fluentd, Vector, Promtail | Tailed log lines and parsed events |
+| **Health and discovery** | Consul client, Serf | Node and service health |
+| **Heartbeats** | Healthchecks.io ping, Uptime Kuma push | Alive signals and job completion marks |
+| **Inventory** | OCS Inventory, osquery (scheduled), GLPI agent | Hardware, packages, licenses, certificates |
+| **Network probes** | SmokePing remote, RIPE Atlas probe, private monitoring location | Latency, reachability and check results from inside a network |
+| **Sensors** | IoT gateways, power and environment collectors | Device readings |
 
-#### Receive Only (Server → Agent)
+#### Receive (Server → Agent)
 
-Agent receives configuration or commands from server. Agent does NOT push data back (or minimal status only).
+| Kind | Examples | What the agent receives |
+|------|----------|-------------------------|
+| **Configuration (pull)** | Puppet agent, CFEngine, Ansible pull | Manifests and policies to apply |
+| **Updates** | Landscape client, WSUS client, fleet updaters | Approved packages and patch windows |
+| **Certificates and secrets** | Vault Agent, certificate deployers | Renewed certificates and the reload to run |
+| **Name and address updates** | Dynamic DNS client | Records and zone changes |
+| **Feature flags** | Unleash, LaunchDarkly relay | Flag states and targeting rules |
+| **Content** | Signage player, cache node, mirror | Playlists, files, what to prune |
 
-| Project Type | Examples | What Agent Receives |
-|--------------|----------|---------------------|
-| **Config Management (pull)** | Puppet Agent, CFEngine | Configuration manifests, policies |
-| **Update Distribution** | WSUS Client, Landscape Client | Package updates, patches |
-| **DNS Updates** | Dynamic DNS clients | Zone changes, record updates |
-| **Certificate Distribution** | Vault Agent, cert-manager | TLS certificates, secrets |
-| **Feature Flags** | LaunchDarkly SDK, Unleash | Flag states, targeting rules |
+#### Both (Agent ↔ Server)
 
-**Characteristics:**
-- Agent polls server for changes
-- Server pushes config/commands
-- Minimal feedback (success/failure only)
-- Agent applies changes locally
+| Kind | Examples | Agent sends | Agent receives |
+|------|----------|-------------|----------------|
+| **CI/CD runner** | GitLab Runner, GitHub Actions runner, Jenkins agent, Drone, Woodpecker, Buildkite, Gitea and Forgejo runners | Logs, artifacts, test results, runner capacity and labels | Job definitions, build steps, environment, cancel |
+| **Remote desktop and shell** | MeshCentral, RustDesk, Teleport, Guacamole, TacticalRMM | Screen, terminal output, files | Keyboard and mouse, commands, file transfers |
+| **Security, SIEM and EDR** | Wazuh, OSSEC, Velociraptor, Falco, Lynis-style auditors | Security events, file integrity, process and login data, scan results | Detection rules, hunt queries, response actions (isolate, kill, quarantine) |
+| **Network intrusion sensor** | Suricata, Zeek, CrowdSec remote agent | Alerts and flow records | Rule sets and block lists |
+| **Vulnerability scanning** | OpenVAS remote scanner, Trivy node scanner | Findings | Scan targets, schedules, signatures |
+| **Container orchestration** | Kubelet, Nomad client, Swarm worker, Portainer agent | Workload status, resource use, container logs | Workload specs, deploy, scale, stop |
+| **Virtualization node** | Proxmox-style node, libvirt host manager | Host and guest state | Guest lifecycle, console, snapshots |
+| **Backup** | Bacula file daemon, Veeam agent, restic or Borg wrappers | Status, file metadata, progress, data | Schedules, retention, restore requests |
+| **Configuration (push)** | Salt minion, Ansible with callback | Execution results and state reports | State definitions, ad-hoc commands |
+| **Workflow and automation worker** | Automation engines' remote runners | Step results | Steps to run |
+| **Build, render and compute worker** | Render farm node, transcoder, GPU inference worker | Progress and results | Work items and model or asset versions |
+| **Game and application hosting** | Pterodactyl Wings, hosting panel nodes | Server state and console output | Create, start, stop, console input |
+| **Edge computing** | Azure IoT Edge, AWS Greengrass | Telemetry and processed data | Deployment manifests and models |
+| **Device management** | Fleet, MDM-style desktop agents | Posture and compliance | Policies, lock, wipe, software install |
+| **Database replica manager** | Replication and failover agents | Lag and health | Promote, repoint, rebuild |
 
-#### Bidirectional (Agent ↔ Server) - MOST COMMON
+#### Capabilities by project type
 
-Agent both sends data AND receives commands. Full two-way communication.
-
-| Project Type | Examples | Agent Sends | Agent Receives |
-|--------------|----------|-------------|----------------|
-| **CI/CD Runners** | Jenkins Agent, GitLab Runner, GitHub Actions Runner, Drone Runner, Buildkite Agent | Build logs, artifacts, test results, status | Job definitions, build commands, environment vars |
-| **Remote Management** | MeshCentral Agent, RustDesk, Teleport, Apache Guacamole | Screen capture, file data, command output | Mouse/keyboard input, file transfers, shell commands |
-| **Container Orchestration** | Kubernetes Kubelet, Nomad Client, Docker Swarm Agent | Pod status, resource usage, container logs | Pod specs, deployments, scaling commands |
-| **Backup Orchestration** | Veeam Agent, Commvault, Bacula File Daemon | Backup status, file metadata, transfer progress | Backup schedules, retention policies, restore commands |
-| **Security/SIEM** | Wazuh Agent, OSSEC, Velociraptor | Security events, file integrity, process info | Detection rules, response actions, hunt queries |
-| **Config Management (push)** | SaltStack Minion, Ansible (with callback) | Execution results, state reports | State definitions, ad-hoc commands |
-| **Edge Computing** | Azure IoT Edge, AWS Greengrass | Telemetry, processed data | Deployment manifests, ML models |
-| **Database Replication** | MySQL Replica, PostgreSQL Standby | Replication lag, health status | WAL segments, replication commands |
-
-**Characteristics:**
-- Persistent connection (WebSocket, gRPC, or long-poll)
-- Full command-and-control capability
-- Rich status reporting
-- Higher complexity and security considerations
-- Requires authentication and authorization
-
-### Communication Pattern Decision Matrix
-
-| If your agent needs to... | Pattern | Example |
-|---------------------------|---------|---------|
-| Only report metrics/logs | **Send Only** | Beszel, Filebeat |
-| Only receive config updates | **Receive Only** | Puppet, WSUS |
-| Report status AND execute commands | **Bidirectional** | Jenkins, MeshCentral |
-| Provide remote shell/desktop | **Bidirectional** | RustDesk, Teleport |
-| Run builds/jobs on demand | **Bidirectional** | GitLab Runner, Drone |
-| Execute backups on schedule from server | **Bidirectional** | Veeam, Bacula |
-| Only push heartbeats | **Send Only** | Healthchecks.io |
-| Apply configurations pulled from server | **Receive Only** | Puppet, CFEngine |
-| Both apply config AND report detailed state | **Bidirectional** | Salt, Ansible+callback |
+| Project type | Capabilities |
+|--------------|--------------|
+| Monitoring, inventory, log shipping | `report` |
+| Uptime and network checks | `report`, `instructions` |
+| Configuration and update management | `report`, `instructions` |
+| DNS, mail, proxy, gateway, VPN, cache, signage | `report`, `instructions`, `service` |
+| CI/CD, automation, build, render, AI workers | `report`, `instructions`, `tasks` |
+| Backup orchestration | `report`, `instructions`, `tasks` |
+| Cloud IDE, virtualization, containers, game hosting | `report`, `instructions`, `stream`, `tasks` |
+| Remote access, support, device management | `report`, `instructions`, `stream`, `shell` |
+| Security, SIEM and EDR | `report`, `instructions`, `tasks`, `shell` for response actions |
+| Hosting control panel | `report`, plus `instructions`, `tasks`, `stream` or `shell` as its features need them |
 
 ### Agent identity in project tables
 
@@ -66754,12 +66810,12 @@ Agent both sends data AND receives commands. Full two-way communication.
 
 ### Server-to-Agent Instructions (signed, declarative, bounded)
 
-**Applies to every instruction the server delivers, so in practice when the direction is `receive` or `both`.** A `send`-only agent has no instruction types: `{base}/policy` exists for every agent and answers an empty list, and the agent never accepts or runs anything ("What this template builds"). Anything the server delivers to an agent that changes what the agent does (a policy, a schedule, a configuration) is a SIGNED, DECLARATIVE instruction: values from a closed schema, never a script, a shell command or code, and never a task queue ("Tasks" above). TLS carries it, in addition to the signature and never instead of it.
+**Applies to every instruction the server delivers, so in practice when the direction is `receive` or `both`.** A `send`-only agent has no instruction types: `{base}/policy` exists for every agent and answers an empty list, and the agent never accepts or runs anything ("What this template builds"). Anything the server delivers to an agent that changes what the agent does (a policy, a schedule, a configuration) is a SIGNED, DECLARATIVE instruction: values from a closed schema, never a script, a shell command or code. Jobs go through the "Task Queue" and sessions through "Remote Shell", only for agents that declare those capabilities. TLS carries it, in addition to the signature and never instead of it.
 
 | Item | Contract |
 |------|----------|
 | **Envelope** | JSON `{ "kid": "...", "alg": "ed25519", "payload": "<base64url JSON>", "sig": "<base64url Ed25519 signature over the payload bytes>" }` |
-| **Payload** | `{ "agent_id": "...", "seq": 42, "issued_at": "RFC 3339 UTC", "expires_at": "RFC 3339 UTC", "type": "...", "body": { ... } }`. `type` is one of the closed set the project declares in IDEA.md `### Agent` (plus the built-in `key_rollover` and `key_revoke`); `body` is validated against that type's schema, which IDEA.md also declares |
+| **Payload** | `{ "agent_id": "...", "seq": 42, "issued_at": "RFC 3339 UTC", "expires_at": "RFC 3339 UTC", "type": "...", "body": { ... } }`. `type` is one of the closed set the project declares in IDEA.md `### Agent` (plus the built-in `key_rollover` and `key_revoke`, and `shell_open` for agents with `shell`); `body` is validated against that type's schema, which IDEA.md also declares |
 | **Signing key** | An Ed25519 key the server generates the first time it needs one; the private half is `agents.signing_key` in `secrets.yml` (`enc:v1:`, shared in Cluster Mode through `srv_secrets`), the public half and its `kid` (the first 16 hex characters of the SHA-256 of the public key) are returned in the registration response as `kid` and `public_key` (the 32 raw bytes of the Ed25519 public key, base64url without padding) and by the agent's policy poll |
 | **Trust** | The agent pins the public key it received at registration, over TLS, and trusts only pinned keys. A rotation is a `key_rollover` instruction signed by a currently trusted key that introduces the next `kid` and public key; a `key_revoke` names a `kid` to stop trusting and must be signed by a DIFFERENT trusted key. An agent left with no trusted key reports `policy_state: key_unknown` in its next heartbeat ("Agent protocol contract") and applies nothing until it is enrolled again |
 | **Verification, in order** | (1) `kid` is trusted and the signature verifies (constant time); (2) `agent_id` is this agent's own; (3) `expires_at` has not passed and `issued_at` is not in the future, each with 5 minutes of clock skew; (4) `seq` is greater than the last applied `seq` for this agent, which the agent persists; (5) `type` is known; (6) `body` validates against its schema. An instruction that fails any step is dropped whole, logged once at WARN with the failing step, never partly applied, and never executed |
@@ -66782,48 +66838,80 @@ Both write the audit events `agent.signing_key_rotated` and `agent.signing_key_r
 
 | Pattern | Risk Level | Key Concerns |
 |---------|------------|--------------|
-| **Send Only** | Low | Data exfiltration, DoS via flood |
-| **Receive Only** | Medium | Malicious config, unauthorized updates |
-| **Bidirectional** | High | Remote code execution, lateral movement |
+| `send` | Low | Data exfiltration, DoS via flood |
+| `receive` | Medium | Malicious config, unauthorized updates |
+| `both` | High | Unauthorized changes on the agent's machine, abuse of its workloads, lateral movement |
 
-**Bidirectional agents require:**
+**`both` agents require:**
 - Strong authentication (mTLS, tokens)
 - Authorization (what commands can execute)
 - Audit logging (who did what)
 - Input validation (prevent injection)
 - Sandboxing where possible
 
-### Determining If YOUR Project Needs Agent
+### Task Queue (capability `tasks`)
 
-Answer these questions for your specific project:
+Only when IDEA.md `### Agent` lists `tasks`. The server queues work, the agent claims it, runs it and reports. IDEA.md declares the closed set of task types with each payload schema, whether a type is safe to run again (`idempotent`), its timeout and its attempts.
 
-1. **Where does the data originate?**
-   - On user devices → No agent (users submit data)
-   - On remote servers you manage → Agent likely needed
+```sql
+-- agent_tasks: work queued for agents; only when the agent declares the tasks capability
+CREATE TABLE agent_tasks (
+    id TEXT PRIMARY KEY,
+    -- NULL while queued for any agent with matching labels
+    agent_id TEXT REFERENCES agents(id) ON DELETE NO ACTION,
+    type TEXT NOT NULL,
+    -- the signed envelope, built like an instruction envelope, with the task id in place of seq
+    envelope TEXT NOT NULL,
+    -- JSON array of labels an agent must have; set by the application
+    labels TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'claimed', 'running', 'succeeded', 'failed', 'cancelled', 'expired')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 1,
+    lease_expires_at TIMESTAMP,
+    requested_by TEXT NOT NULL,
+    result TEXT,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    finished_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_agent_tasks_queue ON agent_tasks(state, agent_id, created_at);
+-- Lives in server.db beside agents. Deleting an agent deletes its tasks in the same transaction; the daily cleanup
+-- deletes finished and expired tasks after the retention IDEA.md declares (default 30 days)
+```
 
-2. **Who initiates the connection?**
-   - User/client initiates → No agent (standard API)
-   - Server needs to reach machines → Agent needed
+| Route | Contract |
+|-------|----------|
+| `GET {base}/{name}/tasks` | Account token: the agent's tasks, newest first, paginated like every list |
+| `POST {base}/{name}/tasks` | Account token: queue a task, `{ "type", "payload", "labels", "expires_at" }`; `201` with its `id`; an undeclared type or a payload outside its schema is `400 VALIDATION_FAILED` |
+| `DELETE {base}/{name}/tasks/{id}` | Account token: cancel; a finished task is `409 CONFLICT` |
+| `POST {base}/tasks/claim` | Agent token: `{ "slots": n, "labels": [...] }`; long poll up to 30 seconds; `data` is `{ "tasks": [envelopes], "cancel": [ids] }`, at most `n` tasks, claimed in one transaction so no task reaches two agents, on any cluster node |
+| `PATCH {base}/tasks/{id}` | Agent token: `{ "state": "running" \| "succeeded" \| "failed", "result": {...} }`; renews the lease; another agent's task is `404 NOT_FOUND`, a lost lease `409 CONFLICT` |
+| `POST {base}/tasks/{id}/logs` | Agent token: `{ "offset": n, "data": "..." }`; a repeated offset is ignored; past the log size limit `413 CONTENT_TOO_LARGE` |
 
-3. **What runs on remote machines?**
-   - Nothing (just users with browsers) → No agent
-   - Background daemon collecting/executing → Agent needed
+Every response uses the standard envelope and error codes ("Standard Response Formats", "Standard Error Codes"). The account routes exist in each scope the agent has, under that scope's `{base}`, and are in the route inventory like every API route.
 
-4. **Is it push or pull?**
-   - Server pulls from external APIs → No agent
-   - Machines push data to server → Agent needed
+| Rule | Detail |
+|------|--------|
+| **Lease** | 60 seconds, renewed by each status or log call. An expired lease re-queues an idempotent task while attempts remain; any other becomes `failed` with `lease_lost`, never run twice |
+| **Cancel** | A queued task becomes `cancelled` at once; a running one is named in `cancel`, stopped with its process group, then reported |
+| **Concurrency** | `tasks.concurrency` (default `1`) slots; each task runs in its own directory under `tasks.work_dir`, removed when it ends |
+| **Scripts** | A type whose payload is a command or script (a CI step, an automation action) is declared as such in IDEA.md and runs only while the host has `tasks.scripts: true` (default `false`), as `tasks.run_as`, never as root unless `agent_privileges: root` is declared |
+| **Secrets** | Sent with the claimed task only, masked in logs, never written to disk, discarded when the task ends |
 
-### Project Types That Need Agent
+### Remote Shell (capability `shell`)
 
-| Category | Examples | Agent Purpose |
-|----------|----------|---------------|
-| **Monitoring** | Zabbix, Nagios, Prometheus Node Exporter | Machine metrics, health checks |
-| **Remote Management** | MeshCentral, RustDesk, TeamViewer | Remote shell, desktop, file transfer |
-| **System Monitor** | Beszel, Netdata, Glances | Real-time system stats |
-| **Log Shipping** | Fluentd, Filebeat, Vector | Tail and forward logs |
-| **Backup** | Restic, Borg, Duplicati | Execute local backups |
-| **Config Management** | Puppet, Ansible (pull mode), Salt | Apply configurations |
-| **Security/Compliance** | OSSEC, Wazuh, Lynis | Security scanning, audit |
+Only when IDEA.md `### Agent` lists `shell`, with `stream`. It is for products whose job is remote access or interactive operation of the host.
+
+| Rule | Detail |
+|------|--------|
+| **Host opt-in** | `shell.enabled` is `false` until the host's administrator sets it in `agent.yml`; no server setting or instruction turns it on |
+| **Session start** | A signed `shell_open` instruction, body `{ "session_id", "mode": "pty" or "exec", "expires_at" }`, a built-in type like `key_rollover` for agents with `shell`; the agent then carries that session over the streaming channel, and commands travel there, never in an instruction |
+| **Who** | A permission separate from agent management; fresh authentication plus a second factor when the account has one |
+| **Account** | The session runs as `shell.run_as` (default: the service user); root only with `agent_privileges: root` and an explicit `shell.run_as: root` |
+| **Limits** | Closed after `shell.idle_timeout` (default `15m`) and at most 8 hours; revoking the token or stopping the service closes every session at once |
+| **Audit** | Open and close with actor, agent, account and duration, on server and agent; an `exec` command line is recorded; a transcript only when IDEA.md declares it and tells the user |
+
+A project may offer file transfer and remote desktop the same way: a declared capability, host opt-in, a signed session start, the streaming channel and the same audit.
 
 ### Agent Runs Directly on the System, NOT Container
 
@@ -67168,7 +67256,7 @@ fn generate_agent_command(server_url: &str, token: &str) -> String {
 The Org row, `--org` and `auth.org` exist only when the project implements organizations (PART 35); without them there is no `org_` token, no `--org` flag, no `auth.org` key and no `/orgs/{slug}/agents` route (it answers 404), and only the Admin and User rows apply.
 
 ```rust
-use rand::Rng;
+use rand::RngExt;
 
 #[derive(Debug, Clone, Copy)]
 pub enum AgentScope {
@@ -67263,6 +67351,13 @@ pub fn generate_agent_token(scope: AgentScope) -> String {
 | `collection.interval` | `60s` | - | `{PROJECT_NAME}_AGENT_COLLECTION_INTERVAL` | Collection interval |
 | `collection.batch_size` | `100` | - | - | Samples per report request; at most `1000`, the server's fixed limit |
 | `collection.buffer_size` | `1000` | - | - | Samples buffered while offline; the oldest are dropped first |
+| `tasks.concurrency` | `1` | - | - | Task slots (`tasks` capability) |
+| `tasks.work_dir` | `""` | - | - | Task directories; empty is `{data_dir}/tasks` |
+| `tasks.scripts` | `false` | - | - | Host opt-in for command and script task types |
+| `tasks.run_as` | `""` | - | - | Account for task processes; empty is the service user |
+| `shell.enabled` | `false` | - | - | Host opt-in for remote sessions (`shell` capability) |
+| `shell.run_as` | `""` | - | - | Account for sessions; empty is the service user |
+| `shell.idle_timeout` | `15m` | - | - | Idle sessions are closed |
 | `health.enabled` | `true` | - | - | Report health to the server |
 | `health.interval` | `30s` | - | - | Health report interval |
 | `log.level` | `info` | - | - | `debug`, `info`, `warn` or `error` |
@@ -67708,7 +67803,7 @@ SERVER STARTUP                          AGENT STARTUP
 | Authenticate with agent token | User operations |
 | Perform its designated function | Interactive modes (TUI/GUI) |
 | Report status/data to server | Server configuration |
-| Collect and report data (no task API: a project defines its own) | Anything outside its scope |
+| Collect and report data, and run what its declared capabilities allow | Anything outside its scope |
 
 **Example by project type:**
 
@@ -70231,7 +70326,7 @@ PATCH /api/{api_version}/users/settings/privacy
 **2FA at the shared login (one flow for Server Admins and Regular Users).** An account with 2FA enabled (an admin who enrolled TOTP or a passkey, or a user) does not get a session at the password step: the server creates a `Partial-session` that stores the account type resolved there (`admin` or `user`) and sends the browser to `/server/auth/2fa` (API: `data.requires_2fa` and `data.partial_token`). `POST /server/auth/2fa` and `POST /api/{api_version}/server/auth/2fa` take the partial token and the code; success consumes the partial session and issues the full session of that account type (cookie `admin_session` or `user_session`; API: `data.token`, `adm_` or `usr_`). `/server/auth/recovery/use` consumes a partial session the same way with a recovery key, issues the full session, returns `remaining_keys`, and sends the account to its own security page to re-enroll. A wrong code never reveals the account type and counts as a failed login attempt. An admin with no 2FA enrolled skips the step; enrolling is optional and happens after login on the profile security routes.
 
 **All one-shot tokens (`Reset`, `Verify`, `Invite`, `Tracking`, `Partial-session`) share the same construction:**
-- Generated from `rand::rngs::OsRng` (32 bytes → URL-safe base64 via the `base64` crate).
+- Generated from `rand::rngs::SysRng` (32 bytes → URL-safe base64 via the `base64` crate).
 - Stored ONLY as `SHA-256(token)` in DB. Plaintext exists in transit (URL/email) and in operator-side ephemeral state only.
 - Single-use unless explicitly noted (`Tracking token` is single-use-per-day).
 - Logged as `audit.{flow}_token_issued` and `audit.{flow}_token_consumed`. Token value itself is NEVER logged.
@@ -75202,7 +75297,7 @@ make docker
   - [ ] docs/development.md
   - [ ] docs/translating.md
 - [ ] The documentation builds: `mkdocs build` passes locally, Read the Docs builds when its project exists, and `docs.yml` builds on GitHub; with no docs host configured `docs host not configured` is reported as an owner follow-up
-- [ ] Documentation badge in README.md (only when a documentation deployment exists and answers; otherwise omitted, PART 29)
+- [ ] Documentation badge in README.md links to the docs host that answers, else to the repository's `docs/`; omitted only for a private repository with no docs host (PART 30, "Docs Badge - Avoid unknown")
 
 **PART 31: I18N & A11Y**
 - [ ] Internationalization framework (if applicable)
@@ -75265,19 +75360,20 @@ make docker
   - [ ] Auto-update cli.yml with discovered nodes
   - [ ] Automatic failover to next node if primary fails
 
-*Agent (only for monitoring/remote management projects):*
+*Agent (only when the project declares `Component: agent`):*
 - [ ] Binary: `{project_name}-agent`
 - [ ] `src/agent/` directory exists
-- [ ] Runs directly on system, NOT in container
+- [ ] Placement as IDEA.md declares: host, or container for a service agent
 - [ ] Same version as server
 - [ ] Systemd/launchd/Windows service support
 - [ ] Config: `/etc/{internal_org}/{internal_name}/agent.yml`
 - [ ] Connects to central server
-- [ ] Same flags as server EXCEPT no `--port`/`--address` (agents don't serve HTTP)
-- [ ] Communication pattern documented:
-  - [ ] **Send Only**: Agent pushes data to server (metrics, logs)
-  - [ ] **Receive Only**: Agent receives config/commands from server
-  - [ ] **Bidirectional**: Agent both sends data AND receives commands
+- [ ] Same flags as the server; `--port` and `--address` exist only for a declared listener ("Agent listeners")
+- [ ] Only the capabilities IDEA.md `### Agent` lists exist; `tasks` follows "Task Queue" and `shell` follows "Remote Shell"
+- [ ] Shape and direction documented in IDEA.md `### Agent`:
+  - [ ] `send`: reports only
+  - [ ] `receive`: applies signed settings, minimal outcome back
+  - [ ] `both`: reports up and signed instructions down
 - [ ] Cluster failover support:
   - [ ] `server.primary` and `server.cluster` in agent.yml
   - [ ] Read the cluster node list from the health response (`cluster.primary`, `cluster.nodes`), not from autodiscover
@@ -75323,7 +75419,7 @@ make docker
 - [ ] No hardcoded credentials in code
 - [ ] Passwords hashed with Argon2id (NEVER bcrypt for a new hash; a legacy bcrypt hash is only verified, then rehashed) — use `argon2` crate
 - [ ] Post-quantum readiness: 256-bit symmetric keys and hash outputs, hybrid TLS key exchange negotiated (in Rust: `rustls` with `aws-lc-rs`, `cargo tree -i ring` prints nothing, and the static check passes), an algorithm name on every signed or encrypted object ("Post-Quantum Readiness")
-- [ ] Session tokens are cryptographically random (`rand::rngs::OsRng`)
+- [ ] Session tokens are cryptographically random (`rand::rngs::SysRng`)
 - [ ] Session expiration enforced
 - [ ] CSRF protection on all forms
 - [ ] API authentication on all protected endpoints
@@ -76092,7 +76188,7 @@ After each significant change:
 1. Create new `src/` directory structure per spec
 2. Move files incrementally (one module at a time)
 3. Update `mod` declarations and `use` paths after each move
-4. Test after each move
+4. Run `make test` once, after all the moves and import updates are done
 5. Delete old structure only when new structure is fully working
 
 ### Pattern 2: Configuration Migration
@@ -76417,7 +76513,7 @@ Implement remaining required parts:
 16. **PART 31:** I18N & A11Y
 17. **PART 32:** Overlay Networks (Tor & I2P)
 
-**Test after each part:** Verify the feature works before moving to next
+**Test once per step:** after all the parts of a step are implemented, run `make test` once and verify the features before the next step
 
 #### Step 8: Client + Project-Specific Features (PART 33, PARTS 34-36)
 
@@ -76523,7 +76619,7 @@ Implement the required client, then any project-specific optional features:
 - [ ] All tests pass (`cargo test`)
 - [ ] All 7 platform builds succeed
 - [ ] Docker images build and run
-- [ ] Documentation published
+- [ ] Documentation published on every configured docs host that answers; with none configured, `docs host not configured` is reported as an owner follow-up, not a failed gate
 
 ---
 
@@ -76534,7 +76630,7 @@ Implement the required client, then any project-specific optional features:
 | Starting with project-specific features | Wastes time if foundation is wrong | Build foundation first (config, server, admin) |
 | Skipping admin panel | Hard to configure without UI | Build admin panel early |
 | Implementing all APIs at once | Easy to get out of sync | Start with REST, then add Swagger, then GraphQL |
-| Not testing incrementally | Find bugs too late | Test after each major component |
+| Committing untested work | Find bugs too late | Run `make test` once per finished change set, before its commit |
 | Hardcoding values | Makes project inflexible | Use configuration from day 1 |
 | Skipping documentation | Users can't use the project | Write docs as you build |
 | Building for one platform only | Fails CI/CD | Test multi-platform early |

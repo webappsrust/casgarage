@@ -1,82 +1,133 @@
-# Rust build artifacts
-/target/
-**/*.rs.bk
-*.pdb
+# gitignore default template
+# Disable reminder in prompt
+ignoredirmessage
 
-# Build outputs
-/binaries/
-/releases/
-/dist/
+# ignore .build_failed files
+**/.build_failed*
 
-# Frontend build
-frontend/dist/
-frontend/target/
-frontend/pkg/
-node_modules/
+# OS generated files
+### Linux ###
+*~
 
-# Database files
-*.db
-*.db-shm
-*.db-wal
-*.sqlite
-*.sqlite3
+# temporary files which can be created if a process still has a handle open of a deleted file
+.fuse_hidden*
 
-# Logs
-*.log
-/var/
+# KDE directory preferences
+.directory
 
-# OS files
-.DS_Store
+# Linux trash folder which might appear on any partition or disk
+.Trash-*
+
+# .nfs files are created when an open file is removed but is still being accessed
+.nfs*
+
+### macOS ###
+# General
 .DS_Store?
+.AppleDouble
+.LSOverride
+
+# Thumbnails
 ._*
+
+# Files that might appear in the root of a volume
+.DocumentRevisions-V100
+.fseventsd
 .Spotlight-V100
+.TemporaryItems
 .Trashes
-ehthumbs.db
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Directories potentially created on remote AFP share
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+### macOS Patch ###
+# iCloud generated files
+*.icloud
+
+### Windows ###
+# Windows thumbnail cache files
 Thumbs.db
-desktop.ini
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+
+# Dump file
+*.stackdump
+
+# Folder config file
+[Dd]esktop.ini
+
+# Recycle Bin used on file shares
+$RECYCLE.BIN/
+
+# Windows Installer files
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+
+# misc
+!*/README*
+!inc/main.bash
+
+# Windows shortcuts
+*.lnk
+
+# ignore commit message
+**/.gitcommit
+
+# ignore .bak files
+**/*.bak
+
+# ignore .no_push files
+**/.no_push
+
+# ignore .no_git files
+**/.no_git
+
+# ignore .installed files
+**/.installed
+
+# ignore work in progress files
+**/*.rewrite.sh
+**/*.refactor.sh
+
+# ============================================
+# PROJECT-SPECIFIC (add below default section)
+# ============================================
+
+# Build output
+binaries/
+releases/
+# Older copies of this spec told CI to create this directory: it is never created now, and it is ignored so it can never be committed
+.ci-tmp/
+target/
+
+# Runtime volume data (NEVER commit)
+volumes/
 
 # IDE
-.vscode/
 .idea/
+.vscode/
 *.swp
 *.swo
-*~
-*.iml
-.project
-.classpath
-.settings/
 
-# Environment
-.env
-.env.local
-.env.*.local
+# AI config: team config (rules, settings.json, agents, commands, mcp.json) is COMMITTED;
+# only personal and runtime files are ignored
+.claude/settings.local.json
+.claude/*.lock
+.claude/backups/
+.claude/cache/
+.claude/history.jsonl
+.cursor/settings.json
+.windsurf/settings.json
 
-# Temporary files
-/tmp/
-*.tmp
-*.temp
-
-# Docker volumes
-/rootfs/
-
-# Test coverage
-tarpaulin-report.html
-cobertura.xml
-coverage/
-*.profraw
-*.profdata
-
-# Editor backups
-*~
-\#*\#
-.#*
-
-# Project-specific temporary directory
-/tmp/casgarage/
-
-# Cache
-.cache/
-*.cache
-
-# Lock files (keep Cargo.lock for binary crates)
-# Cargo.lock is tracked for applications
+# Claude Code personal files (always gitignored)
+CLAUDE.local.md

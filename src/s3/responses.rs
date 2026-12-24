@@ -1,7 +1,5 @@
 //! S3 XML response builders
 
-use serde::Serialize;
-
 /// Build S3 error response
 pub fn error_response(code: &str, message: &str) -> String {
     format!(

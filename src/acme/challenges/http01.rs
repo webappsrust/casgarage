@@ -11,7 +11,11 @@ pub async fn prepare(token: &str, key_auth: &str) -> Result<()> {
 
     // TODO: Store challenge response for serving via /.well-known/acme-challenge/{token}
     // For now, just log
-    info!("HTTP-01 challenge prepared: token={}, key_auth={}", token, &key_auth[..20]);
+    info!(
+        "HTTP-01 challenge prepared: token={}, key_auth={}",
+        token,
+        &key_auth[..20]
+    );
 
     Ok(())
 }

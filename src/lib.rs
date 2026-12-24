@@ -1,10 +1,8 @@
 pub mod acme;
-pub mod admin;
 pub mod auth;
 pub mod cli;
 pub mod config;
 pub mod db;
-pub mod garage;
 pub mod logging;
 pub mod s3;
 pub mod scheduler;

@@ -54,7 +54,7 @@ impl SessionStore {
     /// Create new session for user
     pub async fn create_session(&self, user: &User) -> Result<Session> {
         let session_id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let expiry = now + (24 * 60 * 60); // 24 hours
 
         let session = Session {
@@ -78,7 +78,7 @@ impl SessionStore {
         let mut sessions = self.sessions.write().await;
 
         if let Some(session) = sessions.get_mut(session_id) {
-            let now = chrono::Utc::now().timestamp();
+            let now = jiff::Timestamp::now().as_second();
 
             // Check if expired
             if now > session.expires_at {
@@ -104,7 +104,7 @@ impl SessionStore {
     /// Clean up expired sessions
     pub async fn cleanup_expired(&self) {
         let mut sessions = self.sessions.write().await;
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         sessions.retain(|_, session| session.expires_at > now);
     }
@@ -133,7 +133,7 @@ mod tests {
             email: Some("test@example.com".to_string()),
             role: UserRole::Admin,
             totp_secret: None,
-            created_at: chrono::Utc::now().timestamp(),
+            created_at: jiff::Timestamp::now().as_second(),
             last_login: None,
         }
     }

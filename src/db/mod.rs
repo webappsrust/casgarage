@@ -77,11 +77,7 @@ impl Database {
         // Try to initialize external database if configured
         let external = Self::init_external_db().await;
 
-        let mode = if external.is_some() {
-            DatabaseMode::Normal
-        } else {
-            DatabaseMode::Normal // SQLite is primary
-        };
+        let mode = DatabaseMode::Normal;
 
         let db = Database {
             sqlite,
@@ -299,18 +295,12 @@ impl Database {
         };
 
         // Check SQLite
-        health.sqlite_ok = sqlx::query("SELECT 1")
-            .execute(&self.sqlite)
-            .await
-            .is_ok();
+        health.sqlite_ok = sqlx::query("SELECT 1").execute(&self.sqlite).await.is_ok();
 
         // Check external DB if configured
         if let Some(ref _external) = self.external {
             // Try a simple query
-            health.external_ok = sqlx::query("SELECT 1")
-                .execute(&self.sqlite)
-                .await
-                .is_ok();
+            health.external_ok = sqlx::query("SELECT 1").execute(&self.sqlite).await.is_ok();
         }
 
         // Check disk space
@@ -326,7 +316,7 @@ impl Database {
     pub async fn stats(&self) -> DatabaseStats {
         DatabaseStats {
             mode: self.mode().await,
-            sqlite_connections: self.sqlite.size() as u32,
+            sqlite_connections: self.sqlite.size(),
             external_connections: 0,
             total_queries: 0,
             failed_queries: 0,
@@ -373,10 +363,7 @@ mod tests {
         let pool = Database::init_sqlite(&db_path).await.unwrap();
 
         // Test basic query
-        let result: (i32,) = sqlx::query_as("SELECT 1")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let result: (i32,) = sqlx::query_as("SELECT 1").fetch_one(&pool).await.unwrap();
 
         assert_eq!(result.0, 1);
     }

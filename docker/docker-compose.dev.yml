@@ -1,0 +1,43 @@
+name: casgarage
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casgarage:
+    image: ghcr.io/webappsrust/casgarage:devel
+    pull_policy: always
+    container_name: casgarage-app
+    hostname: casgarage
+    restart: always
+    logging: *default-logging
+    environment:
+      # Development: relaxed security, verbose logging, sanitization still enforced
+      DEBUG: true
+      MODE: development
+      PORT: 80
+      TZ: America/New_York
+    ports:
+      # Development: accessible from all interfaces, never bound to 172.17.0.1
+      - "64580:80"
+    volumes:
+      # TEMP DIR WORKFLOW: ./volumes/ resolves to $TEMP_DIR/volumes/
+      # NEVER run from project directory - always use temp dir workflow
+      - ./volumes/config:/config
+      - ./volumes/data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casgarage", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - casgarage
+
+networks:
+  casgarage:
+    name: casgarage
+    external: false

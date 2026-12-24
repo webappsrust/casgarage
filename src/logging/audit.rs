@@ -22,7 +22,7 @@ pub async fn log_audit(pool: &SqlitePool, entry: AuditEntry) -> Result<()> {
 
     sqlx::query(
         "INSERT INTO audit_log (user_id, action, resource, details, ip_address, user_agent)
-         VALUES (?, ?, ?, ?, ?, ?)"
+         VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(entry.user_id)
     .bind(&entry.action)
@@ -53,7 +53,7 @@ pub async fn query_audit_logs(
         "SELECT id, timestamp, user_id, action, resource, details, ip_address, user_agent
          FROM audit_log
          ORDER BY timestamp DESC
-         LIMIT ? OFFSET ?"
+         LIMIT ? OFFSET ?",
     )
     .bind(limit)
     .bind(offset)

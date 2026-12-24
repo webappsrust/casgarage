@@ -6,13 +6,12 @@
 //! - /api/v1/admin - Admin-scoped API
 
 use axum::{
+    Router,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Json},
-    routing::{get, post, put, delete},
-    Router,
+    routing::get,
 };
-use serde::{Deserialize, Serialize};
 
 use crate::web::server::AppState;
 
@@ -24,13 +23,10 @@ pub fn routes() -> Router<AppState> {
         .route("/health.txt", get(health_txt))
         .route("/info", get(info))
         .route("/info.txt", get(info_txt))
-
         // User-scoped API
         .nest("/user", user_api_routes())
-
         // Admin-scoped API
         .nest("/admin", admin_api_routes())
-
         // Setup/first-time configuration
         .nest("/setup", setup_api_routes())
 }
@@ -49,39 +45,34 @@ fn admin_api_routes() -> Router<AppState> {
     Router::new()
         // Server configuration
         .route("/config", get(get_server_config).put(update_server_config))
-
         // User management
         .route("/users", get(list_all_users).post(create_admin_user))
         .route("/users/:id", get(get_user).delete(delete_user))
-
         // API key management
         .route("/keys", get(list_all_keys).post(create_api_key))
         .route("/keys/:id", get(get_key).delete(revoke_key))
-
         // Bucket management
         .route("/buckets", get(list_all_buckets).post(create_bucket))
         .route("/buckets/:name", get(get_bucket).delete(delete_bucket))
-
         // Cluster management
         .route("/cluster/status", get(cluster_status))
         .route("/cluster/nodes", get(list_nodes).post(add_node))
         .route("/cluster/nodes/:id", get(get_node).delete(remove_node))
-
         // Metrics
         .route("/metrics", get(get_metrics))
         .route("/metrics/prometheus", get(prometheus_metrics))
-
         // Logs
         .route("/logs", get(query_logs))
-
         // Scheduler
-        .route("/scheduler/tasks", get(list_scheduled_tasks).post(create_scheduled_task))
+        .route(
+            "/scheduler/tasks",
+            get(list_scheduled_tasks).post(create_scheduled_task),
+        )
 }
 
 /// Setup API routes
 fn setup_api_routes() -> Router<AppState> {
-    Router::new()
-        .route("/check", get(setup_check_placeholder))
+    Router::new().route("/check", get(setup_check_placeholder))
 }
 
 async fn setup_check_placeholder() -> impl IntoResponse {

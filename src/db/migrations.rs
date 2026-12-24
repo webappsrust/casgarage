@@ -3,7 +3,7 @@
 //! Handles schema creation and migrations for all supported databases
 
 use anyhow::Result;
-use sqlx::{SqlitePool, Row};
+use sqlx::SqlitePool;
 use tracing::info;
 
 /// Run SQLite migrations
@@ -36,12 +36,11 @@ where
     F: FnOnce(&SqlitePool) -> futures::future::BoxFuture<'_, Result<()>>,
 {
     // Check if migration already applied
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM _migrations WHERE name = ?)"
-    )
-    .bind(name)
-    .fetch_one(pool)
-    .await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM _migrations WHERE name = ?)")
+            .bind(name)
+            .fetch_one(pool)
+            .await?;
 
     if exists {
         return Ok(());
@@ -64,22 +63,22 @@ where
 /// Initial schema creation
 fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Result<()>> {
     Box::pin(async move {
-    // Server configuration
-    sqlx::query(
-        r#"
+        // Server configuration
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS config (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL,
             updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // Admin users (for web UI access)
-    sqlx::query(
-        r#"
+        // Admin users (for web UI access)
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS admin_users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE NOT NULL,
@@ -91,13 +90,13 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             last_login INTEGER
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // S3 access keys
-    sqlx::query(
-        r#"
+        // S3 access keys
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS access_keys (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             access_key_id TEXT UNIQUE NOT NULL,
@@ -111,13 +110,13 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             enabled INTEGER DEFAULT 1
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // Buckets metadata
-    sqlx::query(
-        r#"
+        // Buckets metadata
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS buckets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT UNIQUE NOT NULL,
@@ -131,13 +130,13 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             config TEXT
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // Cluster nodes
-    sqlx::query(
-        r#"
+        // Cluster nodes
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS nodes (
             id TEXT PRIMARY KEY,
             hostname TEXT NOT NULL,
@@ -150,13 +149,13 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             last_seen INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // Replication sites
-    sqlx::query(
-        r#"
+        // Replication sites
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS sites (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT UNIQUE NOT NULL,
@@ -166,13 +165,13 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             enabled INTEGER DEFAULT 1
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
+        )
+        .execute(pool)
+        .await?;
 
-    // Audit log
-    sqlx::query(
-        r#"
+        // Audit log
+        sqlx::query(
+            r#"
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
@@ -184,24 +183,24 @@ fn create_initial_schema(pool: &SqlitePool) -> futures::future::BoxFuture<'_, Re
             user_agent TEXT
         )
         "#,
-    )
-    .execute(pool)
-    .await?;
-
-    // Create indexes
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp)")
+        )
         .execute(pool)
         .await?;
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_audit_log_user_id ON audit_log(user_id)")
-        .execute(pool)
-        .await?;
+        // Create indexes
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp)")
+            .execute(pool)
+            .await?;
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_access_keys_enabled ON access_keys(enabled)")
-        .execute(pool)
-        .await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_audit_log_user_id ON audit_log(user_id)")
+            .execute(pool)
+            .await?;
 
-    Ok(())
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_access_keys_enabled ON access_keys(enabled)")
+            .execute(pool)
+            .await?;
+
+        Ok(())
     })
 }
 

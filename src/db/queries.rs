@@ -13,25 +13,21 @@ use super::models::*;
 
 /// Get configuration value by key
 pub async fn get_config(pool: &SqlitePool, key: &str) -> Result<Option<String>> {
-    let value: Option<String> = sqlx::query_scalar(
-        "SELECT value FROM config WHERE key = ?"
-    )
-    .bind(key)
-    .fetch_optional(pool)
-    .await?;
+    let value: Option<String> = sqlx::query_scalar("SELECT value FROM config WHERE key = ?")
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
 
     Ok(value)
 }
 
 /// Set configuration value
 pub async fn set_config(pool: &SqlitePool, key: &str, value: &str) -> Result<()> {
-    sqlx::query(
-        "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)"
-    )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
+    sqlx::query("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)")
+        .bind(key)
+        .bind(value)
+        .execute(pool)
+        .await?;
 
     Ok(())
 }
@@ -46,7 +42,7 @@ pub async fn list_buckets(pool: &SqlitePool) -> Result<Vec<Bucket>> {
         "SELECT id, name, created_at, created_by, is_public, versioning_enabled,
                 website_mode, quota_bytes, quota_objects, config
          FROM buckets
-         ORDER BY name"
+         ORDER BY name",
     )
     .fetch_all(pool)
     .await?;
@@ -60,7 +56,7 @@ pub async fn get_bucket(pool: &SqlitePool, name: &str) -> Result<Option<Bucket>>
         "SELECT id, name, created_at, created_by, is_public, versioning_enabled,
                 website_mode, quota_bytes, quota_objects, config
          FROM buckets
-         WHERE name = ?"
+         WHERE name = ?",
     )
     .bind(name)
     .fetch_optional(pool)
@@ -76,14 +72,12 @@ pub async fn create_bucket(
     created_by: Option<i64>,
     is_public: bool,
 ) -> Result<i64> {
-    let result = sqlx::query(
-        "INSERT INTO buckets (name, created_by, is_public) VALUES (?, ?, ?)"
-    )
-    .bind(name)
-    .bind(created_by)
-    .bind(is_public)
-    .execute(pool)
-    .await?;
+    let result = sqlx::query("INSERT INTO buckets (name, created_by, is_public) VALUES (?, ?, ?)")
+        .bind(name)
+        .bind(created_by)
+        .bind(is_public)
+        .execute(pool)
+        .await?;
 
     Ok(result.last_insert_rowid())
 }
@@ -109,7 +103,7 @@ pub async fn list_access_keys(pool: &SqlitePool) -> Result<Vec<AccessKey>> {
                 rate_limit, created_at, last_used_at, enabled
          FROM access_keys
          WHERE enabled = 1
-         ORDER BY created_at DESC"
+         ORDER BY created_at DESC",
     )
     .fetch_all(pool)
     .await?;
@@ -123,7 +117,7 @@ pub async fn get_access_key(pool: &SqlitePool, access_key_id: &str) -> Result<Op
         "SELECT id, access_key_id, secret_key, name, permissions, ip_whitelist,
                 rate_limit, created_at, last_used_at, enabled
          FROM access_keys
-         WHERE access_key_id = ?"
+         WHERE access_key_id = ?",
     )
     .bind(access_key_id)
     .fetch_optional(pool)
@@ -142,7 +136,7 @@ pub async fn create_access_key(
 ) -> Result<i64> {
     let result = sqlx::query(
         "INSERT INTO access_keys (access_key_id, secret_key, name, permissions)
-         VALUES (?, ?, ?, ?)"
+         VALUES (?, ?, ?, ?)",
     )
     .bind(access_key_id)
     .bind(secret_key)
@@ -157,7 +151,7 @@ pub async fn create_access_key(
 /// Update last used timestamp for access key
 pub async fn update_key_last_used(pool: &SqlitePool, access_key_id: &str) -> Result<()> {
     sqlx::query(
-        "UPDATE access_keys SET last_used_at = strftime('%s', 'now') WHERE access_key_id = ?"
+        "UPDATE access_keys SET last_used_at = strftime('%s', 'now') WHERE access_key_id = ?",
     )
     .bind(access_key_id)
     .execute(pool)
@@ -176,7 +170,7 @@ pub async fn list_nodes(pool: &SqlitePool) -> Result<Vec<Node>> {
         "SELECT id, hostname, ip_address, port, datacenter, capacity_bytes,
                 status, metadata, last_seen
          FROM nodes
-         ORDER BY hostname"
+         ORDER BY hostname",
     )
     .fetch_all(pool)
     .await?;
@@ -190,7 +184,7 @@ pub async fn get_node(pool: &SqlitePool, node_id: &str) -> Result<Option<Node>> 
         "SELECT id, hostname, ip_address, port, datacenter, capacity_bytes,
                 status, metadata, last_seen
          FROM nodes
-         WHERE id = ?"
+         WHERE id = ?",
     )
     .bind(node_id)
     .fetch_optional(pool)
@@ -201,12 +195,10 @@ pub async fn get_node(pool: &SqlitePool, node_id: &str) -> Result<Option<Node>> 
 
 /// Update node last seen timestamp
 pub async fn update_node_heartbeat(pool: &SqlitePool, node_id: &str) -> Result<()> {
-    sqlx::query(
-        "UPDATE nodes SET last_seen = strftime('%s', 'now') WHERE id = ?"
-    )
-    .bind(node_id)
-    .execute(pool)
-    .await?;
+    sqlx::query("UPDATE nodes SET last_seen = strftime('%s', 'now') WHERE id = ?")
+        .bind(node_id)
+        .execute(pool)
+        .await?;
 
     Ok(())
 }
@@ -221,7 +213,7 @@ pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>> {
         "SELECT id, name, location, priority, bandwidth_limit, enabled
          FROM sites
          WHERE enabled = 1
-         ORDER BY priority DESC, name"
+         ORDER BY priority DESC, name",
     )
     .fetch_all(pool)
     .await?;

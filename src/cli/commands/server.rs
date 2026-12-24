@@ -1,8 +1,8 @@
 //! Server start command implementation
 
-use anyhow::Result;
 use crate::cli::Cli;
 use crate::config::Config;
+use anyhow::Result;
 
 /// Start the server
 pub async fn run(cli: Cli) -> Result<()> {

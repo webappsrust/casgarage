@@ -1,0 +1,19 @@
+# ReadTheDocs configuration
+# https://docs.readthedocs.io/en/stable/config-file/v2.html
+# Keep the pinned versions current only after verifying Read the Docs support and testing the documentation dependencies.
+
+version: 2
+
+build:
+  # Always the newest Ubuntu LTS Read the Docs offers (its alias; never a pinned release that goes stale)
+  os: ubuntu-lts-latest
+  tools:
+    # Python 3.14 is currently listed by Read the Docs; change this pin only after verifying the replacement is supported and compatible with MkDocs dependencies.
+    python: "3.14"
+
+mkdocs:
+  configuration: mkdocs.yml
+
+python:
+  install:
+    - requirements: docs/requirements.txt

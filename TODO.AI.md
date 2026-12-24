@@ -29,19 +29,15 @@ scaffold that predates the current IDEA.md (many modules are stubs).
 
 ## Code and repository
 
-- [ ] Replace the Garage scaffold: remove `src/garage/` and Garage mentions in README.md, docs/, CONTRIBUTING.md, Cargo.toml, Makefile, Dockerfiles and Jenkinsfile.
-- [ ] Fix repository metadata: `casapps` URLs (Cargo.toml, docker/, Jenkinsfile, scripts/, frontend template) to `webappsrust`.
-- [ ] Rename LICENSE to LICENSE.md with third-party licenses; delete IMPLEMENTATION_STATUS.md (status report file).
-- [ ] Create CLAUDE.md, AGENTS.md and `.claude/rules/` (AI.md PART 0).
-- [ ] Makefile (PART 26): only build, test, release, docker, clean, help; no cargo on the host; release never publishes.
-- [ ] Docker (PART 27): move root Dockerfile, Dockerfile.dev and docker-compose.yml into `docker/` in the required form; remove `k8s/` unless IDEA.md needs it.
-- [ ] Add the CI/CD workflows for all five providers (PART 28); `.github/` has no files.
-- [ ] Replace the Leptos client-side `frontend/` with server-rendered Askama pages that work without JavaScript (PART 16).
-- [ ] Check dependencies against the approved list and license rules (jsonwebtoken, bcrypt, chrono, rusqlite) (PART 5).
+- [ ] `make test` cannot pass yet: line coverage is 31.6% (60% required) and `tests/run_tests.sh` does not exist; `make build`, `make docker` and the CI workflows are unverified.
+- [ ] Add third-party license texts to LICENSE.md (AI.md PART 2).
+- [ ] Check dependencies against the approved list and license rules (`jsonwebtoken`, `md5`, `config`, `tokio-cron-scheduler`) and add `deny.toml` (PART 5).
+- [ ] Restructure `src/` to the PART 3 layout (`routes/`, `handlers/`, `models/`, `middlewares/`, `errors.rs`, `state.rs`, `client/`) and remove the remaining TODO comments and stubs.
 - [ ] Core server: paths, configuration, CLI flags, errors, database (PART 4-10).
 - [ ] Security, logging, server settings, health, API, TLS (PART 11-15).
-- [ ] Web UI, admin panel, email, scheduler, GeoIP, metrics, backup, update, service (PART 16-25).
+- [ ] Web UI in server-rendered Askama, admin panel, email, scheduler, GeoIP, metrics, backup, update, service (PART 16-25).
 - [ ] Accounts, organizations, custom domains (PART 34-36).
 - [ ] Storage engine, S3 family, Swift and file protocols (needs the SPEC.md contracts).
 - [ ] `casgarage-cli` client (PART 33), i18n and a11y (PART 31), Tor and I2P (PART 32).
-- [ ] Unit tests and `tests/` scripts replacing the stubs (PART 29); docs/ pages (PART 30); README.md.
+- [ ] Write unit tests and `tests/{run_tests,docker,incus,e2e}.sh` (PART 29).
+- [ ] Write the docs/ pages named in AI.md PART 30; `mkdocs.yml` references them and none exist.

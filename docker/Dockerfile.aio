@@ -1,0 +1,100 @@
+# All-in-One Dockerfile - includes app + postgresql + valkey + tor
+# Build: casjaysdev/rust:latest (static musl binary)
+# Runtime: debian:latest — Alpine (musl) is insufficient here; PostgreSQL, Valkey, and Tor
+#           require glibc and system libraries not available on Alpine. Use debian, not alpine.
+# Image name: ghcr.io/webappsrust/casgarage:latest-aio
+# PORTS: Only 80 exposed (db/cache are internal-only)
+
+# =============================================================================
+# Stage 1: Build Rust binary
+# =============================================================================
+FROM casjaysdev/rust:latest AS builder
+
+# Install git (required for cargo fetch with private repos)
+RUN apk add --no-cache git
+
+WORKDIR /app
+
+# Copy Cargo.toml/Cargo.lock first for better layer caching
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main(){}' > src/main.rs && cargo fetch
+
+# Copy source code and release-only Cargo path remapping config
+COPY .cargo/release-paths.toml .cargo/release-paths.toml
+COPY src/ ./src/
+
+# Build static binary (musl target — fully static, no libc dependency)
+# NOTE: SAML is OFF by default so it's compiled out unless needed. The `saml`
+# crate (danielkov/saml) is pure Rust with no C-library dependency, so a
+# --features saml build is STILL fully static — no extra builder headers or
+# runtime packages required. See PART 3 § SAML crate maturity note.
+ARG VERSION=devel
+ARG COMMIT_ID=unknown
+ARG BUILD_DATE=unknown
+ARG BUILD_EPOCH=0
+ARG OFFICIAL_SITE
+
+RUN VERSION="${VERSION}" COMMIT_ID="${COMMIT_ID}" BUILD_EPOCH="${BUILD_EPOCH}" OFFICIAL_SITE="${OFFICIAL_SITE}" \
+    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl \
+    && cp target/x86_64-unknown-linux-musl/release/casgarage /app/casgarage
+
+# =============================================================================
+# Stage 2: Runtime image with PostgreSQL + Valkey + Tor
+# =============================================================================
+FROM debian:latest
+
+# No LABEL blocks — image metadata applied as OCI annotations at build time.
+
+# Install dependencies (PostgreSQL + Valkey + Tor + Supervisor)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    ca-certificates \
+    curl \
+    postgresql \
+    postgresql-contrib \
+    valkey \
+    supervisor \
+    tini \
+    tor \
+    i2pd \
+    tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+# The packaged PostgreSQL tools live in a versioned directory (/usr/lib/postgresql/<version>/bin) that is on no PATH: expose it under one stable path
+RUN ln -s "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)" /usr/local/lib/postgresql-bin
+
+# Create directories for EXTERNAL services only (PostgreSQL, Valkey)
+# NOTE: App directories (config, data, sqlite, logs, backups) created by server binary
+# External services need dirs pre-created with special ownership (postgres user)
+RUN mkdir -p /config/postgres /config/valkey \
+             /data/db/postgres /data/db/valkey \
+             /data/log/postgres \
+             /run/postgresql /run/valkey \
+    && chown -R postgres:postgres /data/db/postgres /data/log/postgres /run/postgresql
+
+# Copy the shared overlay, then the AIO overlay: its entrypoint.sh replaces the standard one
+COPY docker/rootfs/ /
+COPY docker/rootfs-aio/ /
+
+# Copy application binary from builder
+COPY --from=builder /app/casgarage /usr/local/bin/
+RUN chmod +x /usr/local/bin/casgarage /usr/local/bin/entrypoint.sh
+
+# Default environment
+# DATABASE_DIR: SQLite location (binary auto-detects container, but explicit is clearer)
+# MODE is never baked into the image — binary defaults to production; dev/test compose set MODE explicitly (production compose sets neither)
+ENV PORT=80 \
+    DEBUG=false \
+    TZ=America/New_York \
+    PGDATA=/data/db/postgres \
+    DB_NAME=casgarage \
+    DB_USER=casgarage \
+    CACHE_URL=unix:///run/valkey/valkey.sock
+
+# Only expose app port - db/cache are internal
+EXPOSE 80
+
+HEALTHCHECK --start-period=10m --interval=5m --timeout=15s --retries=3 \
+    CMD /usr/local/bin/casgarage --status || exit 1
+
+ENTRYPOINT [ "tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh" ]

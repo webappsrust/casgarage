@@ -5,8 +5,8 @@
 
 use anyhow::{Context, Result};
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
-use tracing::{debug, info, warn};
+use std::path::PathBuf;
+use tracing::{debug, info};
 
 use crate::cli::Cli;
 
@@ -87,20 +87,16 @@ impl Config {
         )?;
 
         // Ensure directories exist
-        std::fs::create_dir_all(&data_dir)
-            .context("Failed to create data directory")?;
-        std::fs::create_dir_all(&config_dir)
-            .context("Failed to create config directory")?;
-        std::fs::create_dir_all(&log_dir)
-            .context("Failed to create log directory")?;
+        std::fs::create_dir_all(&data_dir).context("Failed to create data directory")?;
+        std::fs::create_dir_all(&config_dir).context("Failed to create config directory")?;
+        std::fs::create_dir_all(&log_dir).context("Failed to create log directory")?;
 
         let database_path = data_dir.join("db").join("casgarage.db");
         std::fs::create_dir_all(database_path.parent().unwrap())
             .context("Failed to create database directory")?;
 
         let blocks_dir = data_dir.join("blocks");
-        std::fs::create_dir_all(&blocks_dir)
-            .context("Failed to create blocks directory")?;
+        std::fs::create_dir_all(&blocks_dir).context("Failed to create blocks directory")?;
 
         let config = Config {
             ports,
@@ -128,19 +124,24 @@ impl Config {
                     // Dual port: "80,443"
                     let parts: Vec<&str> = ports.split(',').collect();
                     if parts.len() != 2 {
-                        anyhow::bail!("Port must be single port or HTTP,HTTPS format (e.g., '80,443')");
+                        anyhow::bail!(
+                            "Port must be single port or HTTP,HTTPS format (e.g., '80,443')"
+                        );
                     }
 
-                    let http = parts[0].trim().parse::<u16>()
+                    let http = parts[0]
+                        .trim()
+                        .parse::<u16>()
                         .context("Invalid HTTP port")?;
-                    let https = parts[1].trim().parse::<u16>()
+                    let https = parts[1]
+                        .trim()
+                        .parse::<u16>()
                         .context("Invalid HTTPS port")?;
 
                     Ok(PortConfig::Dual { http, https })
                 } else {
                     // Single port
-                    let port = ports.parse::<u16>()
-                        .context("Invalid port number")?;
+                    let port = ports.parse::<u16>().context("Invalid port number")?;
                     Ok(PortConfig::Single(port))
                 }
             }
@@ -173,14 +174,12 @@ impl Config {
             .or_else(|| std::env::var("SERVER_ADDRESS").ok())
             .unwrap_or_else(|| "0.0.0.0".to_string());
 
-        let ip: IpAddr = addr_str.parse()
-            .context("Invalid server address")?;
+        let ip: IpAddr = addr_str.parse().context("Invalid server address")?;
 
         // Resolve display hostname
         let display = if ip.is_unspecified() || ip.is_loopback() {
             // Try to get actual IP
-            Self::get_primary_ip()
-                .unwrap_or_else(|| "localhost".to_string())
+            Self::get_primary_ip().unwrap_or_else(|| "localhost".to_string())
         } else {
             addr_str
         };
@@ -208,9 +207,7 @@ impl Config {
         }
 
         // Fallback to hostname
-        hostname::get()
-            .ok()
-            .and_then(|h| h.into_string().ok())
+        hostname::get().ok().and_then(|h| h.into_string().ok())
     }
 
     /// Resolve directory path with fallbacks
@@ -287,9 +284,7 @@ impl Config {
     pub fn https_bind_address(&self) -> Option<SocketAddr> {
         match self.ports {
             PortConfig::Single(_) => None,
-            PortConfig::Dual { https, .. } => {
-                Some(SocketAddr::new(self.server_address.ip, https))
-            }
+            PortConfig::Dual { https, .. } => Some(SocketAddr::new(self.server_address.ip, https)),
         }
     }
 
@@ -316,7 +311,10 @@ impl Config {
                     let fullchain = entry.path().join("fullchain.pem");
                     let privkey = entry.path().join("privkey.pem");
                     if fullchain.exists() && privkey.exists() {
-                        info!("📜 Found existing Let's Encrypt certificate: {}", entry.path().display());
+                        info!(
+                            "📜 Found existing Let's Encrypt certificate: {}",
+                            entry.path().display()
+                        );
                         return Some(entry.path());
                     }
                 }
@@ -329,18 +327,15 @@ impl Config {
     fn validate(&self) -> Result<()> {
         // Check write permissions
         let test_file = self.data_dir.join(".write_test");
-        std::fs::write(&test_file, "test")
-            .context("No write permission to data directory")?;
+        std::fs::write(&test_file, "test").context("No write permission to data directory")?;
         std::fs::remove_file(test_file).ok();
 
         let test_file = self.config_dir.join(".write_test");
-        std::fs::write(&test_file, "test")
-            .context("No write permission to config directory")?;
+        std::fs::write(&test_file, "test").context("No write permission to config directory")?;
         std::fs::remove_file(test_file).ok();
 
         let test_file = self.log_dir.join(".write_test");
-        std::fs::write(&test_file, "test")
-            .context("No write permission to log directory")?;
+        std::fs::write(&test_file, "test").context("No write permission to log directory")?;
         std::fs::remove_file(test_file).ok();
 
         Ok(())
@@ -350,7 +345,10 @@ impl Config {
     fn log_configuration(&self) {
         info!("📋 Configuration initialized:");
         info!("  ├─ Ports: {}", self.format_ports());
-        info!("  ├─ Address: {} ({})", self.server_address.display, self.server_address.ip);
+        info!(
+            "  ├─ Address: {} ({})",
+            self.server_address.display, self.server_address.ip
+        );
         info!("  ├─ Data: {}", self.data_dir.display());
         info!("  ├─ Config: {}", self.config_dir.display());
         info!("  ├─ Logs: {}", self.log_dir.display());
@@ -371,7 +369,11 @@ impl Config {
 
     /// Get display URL for users
     pub fn display_url(&self) -> String {
-        let scheme = if self.https_bind_address().is_some() { "https" } else { "http" };
+        let scheme = if self.https_bind_address().is_some() {
+            "https"
+        } else {
+            "http"
+        };
         let port = match self.ports {
             PortConfig::Single(p) => p,
             PortConfig::Dual { https, .. } => https,
@@ -414,6 +416,6 @@ mod tests {
     #[test]
     fn test_find_unused_port() {
         let port = Config::find_unused_port().unwrap();
-        assert!(port >= 64000 && port <= 65000);
+        assert!((64000..=65000).contains(&port));
     }
 }

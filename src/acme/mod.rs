@@ -5,33 +5,28 @@
 //! - DNS-01 (DNS TXT record, supports all providers + RFC2136)
 //! - TLS-ALPN-01 (TLS-based challenge)
 
-pub mod challenges;
 pub mod cert_manager;
+pub mod challenges;
 
 use anyhow::{Context, Result};
 use std::path::PathBuf;
-use tracing::{debug, info, warn};
+use tracing::info;
 
 /// ACME client for Let's Encrypt
 pub struct AcmeClient {
     cert_dir: PathBuf,
-    email: String,
 }
 
 impl AcmeClient {
     /// Create new ACME client
-    pub async fn new(cert_dir: PathBuf, email: &str) -> Result<Self> {
+    pub async fn new(cert_dir: PathBuf) -> Result<Self> {
         info!("🔐 Initializing Let's Encrypt ACME client...");
 
-        std::fs::create_dir_all(&cert_dir)
-            .context("Failed to create certificate directory")?;
+        std::fs::create_dir_all(&cert_dir).context("Failed to create certificate directory")?;
 
         info!("✓ ACME client initialized");
 
-        Ok(AcmeClient {
-            cert_dir,
-            email: email.to_string(),
-        })
+        Ok(AcmeClient { cert_dir })
     }
 
     /// Request certificate for domain(s)

@@ -1,4 +1,4 @@
-/// Database schema definitions
+//! Database schema definitions
 
 pub const CREATE_CONFIG_TABLE: &str = r#"
 CREATE TABLE IF NOT EXISTS config (

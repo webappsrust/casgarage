@@ -1,10 +1,10 @@
 //! JWT token generation and validation
 
 use anyhow::{Context, Result};
-use chrono::{Duration, Utc};
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
-use serde::{Deserialize, Serialize};
+use jiff::Timestamp;
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use once_cell::sync::Lazy;
+use serde::{Deserialize, Serialize};
 
 use super::UserRole;
 
@@ -47,16 +47,17 @@ pub struct Claims {
 
 /// Generate JWT token for user
 pub fn generate_token(user_id: i64, username: &str, role: UserRole) -> Result<String> {
-    let now = Utc::now();
-    let expiration = now + Duration::hours(24); // 24 hour expiry
+    let now = Timestamp::now();
+    // 24 hour expiry
+    let expiration = now.as_second() + 24 * 60 * 60;
 
     let claims = Claims {
         sub: user_id.to_string(),
         username: username.to_string(),
         role,
-        iat: now.timestamp(),
-        exp: expiration.timestamp(),
-        nbf: now.timestamp(),
+        iat: now.as_second(),
+        exp: expiration,
+        nbf: now.as_second(),
     };
 
     let token = encode(
@@ -83,11 +84,7 @@ pub fn validate_token(token: &str) -> Result<Claims> {
 
 /// Refresh token (generate new token with updated expiry)
 pub fn refresh_token(claims: &Claims) -> Result<String> {
-    generate_token(
-        claims.sub.parse()?,
-        &claims.username,
-        claims.role.clone(),
-    )
+    generate_token(claims.sub.parse()?, &claims.username, claims.role.clone())
 }
 
 #[cfg(test)]
@@ -117,7 +114,10 @@ mod tests {
     #[test]
     fn test_token_refresh() {
         let token = generate_token(1, "testuser", UserRole::Operator).unwrap();
-        let claims = validate_token(&token).unwrap();
+        let mut claims = validate_token(&token).unwrap();
+        // Age the claims so a refresh within the same second is visible
+        claims.iat -= 60;
+        claims.exp -= 60;
 
         // Refresh token
         let new_token = refresh_token(&claims).unwrap();
@@ -128,6 +128,6 @@ mod tests {
         assert_eq!(new_claims.role, claims.role);
 
         // Expiry should be updated (new token)
-        assert!(new_claims.exp > claims.exp || new_claims.iat > claims.iat);
+        assert!(new_claims.exp > claims.exp && new_claims.iat > claims.iat);
     }
 }

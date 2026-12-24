@@ -1,10 +1,10 @@
 //! Public routes (accessible without authentication)
 
 use axum::{
+    Router,
     http::StatusCode,
     response::{Html, IntoResponse},
     routing::get,
-    Router,
 };
 
 use crate::web::server::AppState;

@@ -2,7 +2,7 @@
 //!
 //! Apache Common Log Format (default, configurable via admin UI)
 
-use chrono::Utc;
+use jiff::Timestamp;
 use std::net::IpAddr;
 
 /// Access log format
@@ -30,7 +30,7 @@ pub struct AccessLogEntry {
     pub user: Option<String>,
 
     /// Request timestamp
-    pub timestamp: chrono::DateTime<Utc>,
+    pub timestamp: Timestamp,
 
     /// HTTP method
     pub method: String,
@@ -61,7 +61,7 @@ impl AccessLogEntry {
             "{} - {} [{}] \"{} {} {}\" {} {}",
             self.client_ip,
             self.user.as_deref().unwrap_or("-"),
-            self.timestamp.format("%d/%b/%Y:%H:%M:%S %z"),
+            self.timestamp.strftime("%d/%b/%Y:%H:%M:%S %z"),
             self.method,
             self.path,
             self.http_version,
@@ -89,7 +89,7 @@ impl AccessLogEntry {
         serde_json::json!({
             "client_ip": self.client_ip.to_string(),
             "user": self.user,
-            "timestamp": self.timestamp.to_rfc3339(),
+            "timestamp": self.timestamp.to_string(),
             "method": self.method,
             "path": self.path,
             "http_version": self.http_version,
@@ -112,7 +112,7 @@ mod tests {
         let entry = AccessLogEntry {
             client_ip: "192.168.1.100".parse::<IpAddr>().unwrap(),
             user: Some("testuser".to_string()),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             method: "GET".to_string(),
             path: "/api/v1/health".to_string(),
             http_version: "HTTP/1.1".to_string(),

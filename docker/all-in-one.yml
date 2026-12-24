@@ -1,0 +1,41 @@
+# nginx proxy address - http://172.17.0.1:64580
+# casgarage - All-in-One (app + embedded DB)
+# Usage: docker compose -f all-in-one.yml up -d
+
+name: casgarage
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casgarage:
+    image: ghcr.io/webappsrust/casgarage:latest-aio
+    container_name: casgarage-app
+    hostname: casgarage
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      PORT: 80
+      TZ: America/New_York
+    volumes:
+      - ./volumes/config:/config:z
+      - ./volumes/data:/data:z
+    ports:
+      - "172.17.0.1:64753:80"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casgarage", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - casgarage
+
+networks:
+  casgarage:
+    name: casgarage
+    external: false

@@ -9,10 +9,7 @@
 
 use anyhow::Result;
 use tokio_cron_scheduler::{Job, JobScheduler};
-use tracing::{error, info};
-
-use crate::config::Config;
-use crate::db::Database;
+use tracing::info;
 
 /// Scheduler for background tasks
 pub struct Scheduler {
@@ -62,7 +59,7 @@ impl Scheduler {
             })
         })?;
 
-        let mut scheduler = self.scheduler.lock().await;
+        let scheduler = self.scheduler.lock().await;
         scheduler.add(job).await?;
         info!("✓ Certificate renewal task scheduled (daily at 3 AM)");
 
@@ -82,7 +79,7 @@ impl Scheduler {
             })
         })?;
 
-        let mut scheduler = self.scheduler.lock().await;
+        let scheduler = self.scheduler.lock().await;
         scheduler.add(job).await?;
         info!("✓ Database cleanup task scheduled (weekly on Sunday at 2 AM)");
 
@@ -101,7 +98,7 @@ impl Scheduler {
             })
         })?;
 
-        let mut scheduler = self.scheduler.lock().await;
+        let scheduler = self.scheduler.lock().await;
         scheduler.add(job).await?;
         info!("✓ Health check task scheduled (every 5 minutes)");
 
@@ -120,7 +117,7 @@ impl Scheduler {
             })
         })?;
 
-        let mut scheduler = self.scheduler.lock().await;
+        let scheduler = self.scheduler.lock().await;
         scheduler.add(job).await?;
         info!("✓ Session cleanup task scheduled (hourly)");
 
@@ -144,8 +141,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_scheduler_creation() {
-        let scheduler = Scheduler::new().await.unwrap();
-        // Just test that it can be created
-        assert!(true);
+        let _scheduler = Scheduler::new().await.unwrap();
     }
 }

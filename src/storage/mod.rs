@@ -1,7 +1,7 @@
 //! Storage backend for object data
 //!
 //! File-based storage backend for S3 objects
-//! Future: Will integrate with Garage storage engine
+//! The CasGarage storage engine is described in IDEA.md
 
 pub mod filesystem;
 pub mod metadata;
@@ -38,7 +38,7 @@ pub struct ObjectMetadata {
     pub size: u64,
     pub etag: String,
     pub content_type: String,
-    pub last_modified: chrono::DateTime<chrono::Utc>,
+    pub last_modified: jiff::Timestamp,
 }
 
 /// Object information for listing
@@ -47,7 +47,7 @@ pub struct ObjectInfo {
     pub key: String,
     pub size: u64,
     pub etag: String,
-    pub last_modified: chrono::DateTime<chrono::Utc>,
+    pub last_modified: jiff::Timestamp,
 }
 
 /// Create storage backend

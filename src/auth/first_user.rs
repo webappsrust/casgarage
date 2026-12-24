@@ -2,18 +2,17 @@
 //!
 //! Handles the initial setup when no admin users exist
 
-use anyhow::Result;
 use axum::{
+    Router,
     extract::State,
     http::StatusCode,
     response::{Html, IntoResponse, Json},
     routing::{get, post},
-    Router,
 };
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
-use super::{create_user, has_admin_users, UserRole};
+use super::{UserRole, create_user, has_admin_users};
 use crate::web::server::AppState;
 
 /// First user registration routes
@@ -53,7 +52,10 @@ async fn registration_page(State(state): State<AppState>) -> impl IntoResponse {
     // Check if setup already complete
     match has_admin_users(state.db.sqlite()).await {
         Ok(true) => {
-            return Html("<h1>Setup already complete</h1><p>Please <a href=\"/login\">login</a>.</p>".to_string());
+            return Html(
+                "<h1>Setup already complete</h1><p>Please <a href=\"/login\">login</a>.</p>"
+                    .to_string(),
+            );
         }
         Ok(false) => {}
         Err(_) => {
@@ -343,16 +345,14 @@ async fn register_first_user(
                 }),
             )
         }
-        Err(e) => {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(RegistrationResponse {
-                    success: false,
-                    message: format!("Failed to create user: {}", e),
-                    user_id: None,
-                }),
-            )
-        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(RegistrationResponse {
+                success: false,
+                message: format!("Failed to create user: {}", e),
+                user_id: None,
+            }),
+        ),
     }
 }
 

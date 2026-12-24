@@ -1,10 +1,10 @@
 //! Log formatters and utilities
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Format timestamp for logs
-pub fn format_timestamp(dt: DateTime<Utc>) -> String {
-    dt.format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string()
+pub fn format_timestamp(dt: Timestamp) -> String {
+    dt.strftime("%Y-%m-%d %H:%M:%S%.3f UTC").to_string()
 }
 
 /// Format bytes as human-readable

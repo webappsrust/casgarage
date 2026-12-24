@@ -3,9 +3,9 @@
 //! All admin-related web pages
 
 use axum::{
+    Router,
     response::{Html, IntoResponse},
     routing::get,
-    Router,
 };
 
 use crate::web::server::AppState;

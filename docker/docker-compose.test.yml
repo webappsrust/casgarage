@@ -1,0 +1,66 @@
+name: ${TEST_RUN_NAME:?set by the test script}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casgarage:
+    image: ghcr.io/webappsrust/casgarage:devel
+    pull_policy: always
+    container_name: ${TEST_RUN_NAME:?}-app
+    hostname: casgarage
+    restart: "no"
+    logging: *default-logging
+    environment:
+      DEBUG: true
+      MODE: development
+      PORT: 80
+      TZ: America/New_York
+      CACHE_URL: valkey://casgarage-cache:6379
+    ports:
+      # host port is chosen at run time by the test script (a free port in 64xxx exported as TEST_HOST_PORT), never a fixed number
+      - "172.17.0.1:${TEST_HOST_PORT}:80"
+    volumes:
+      # CRITICAL: ./volumes/ must resolve to $TEMP_DIR/volumes/, NOT project directory
+      # This file MUST be copied to a temp directory before running
+      # AI: NEVER run this from the project directory
+      - ./volumes/config:/config
+      - ./volumes/data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casgarage", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    depends_on:
+      casgarage-cache:
+        condition: service_healthy
+    networks:
+      - casgarage
+
+  casgarage-cache:
+    image: valkey/valkey:alpine
+    pull_policy: always
+    container_name: ${TEST_RUN_NAME:?}-cache
+    restart: "no"
+    logging: *default-logging
+    tmpfs:
+      # ephemeral - always clean state, no persistent volume
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - casgarage
+
+networks:
+  casgarage:
+    # per-run name, removed by docker compose down
+    name: ${TEST_RUN_NAME:?}
+    external: false

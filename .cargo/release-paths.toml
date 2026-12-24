@@ -1,0 +1,1 @@
+cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl
