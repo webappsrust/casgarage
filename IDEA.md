@@ -33,6 +33,10 @@ maintainer_email: casjay@yahoo.com
 - CORS rules, static website hosting, quotas (size and object count), default encryption
 - Replication rules, access logging to another bucket, event notifications to webhooks
 
+**Organizations:** teams that own buckets and access keys as users do, with owner, admin and member roles
+
+**Custom domains:** a user or organization points its own domain at one of its buckets, to serve its public files or static website
+
 **Objects:**
 - Upload (single, multiple, folders, drag and drop, resumable multipart), download (single, or folders as ZIP), delete (single, bulk), copy, move and rename
 - Folder-style browsing with breadcrumbs
@@ -123,7 +127,7 @@ maintainer_email: casjay@yahoo.com
 - No paid tiers or feature gating
 - No deprecated protocols such as AWS Signature Version 2
 
-**Later releases (not required for the first):** full-text metadata search, multi-tenancy with usage tracking, federation between clusters, edge caching for geo-routing, mobile monitoring app.
+**Later releases (not required for the first):** full-text metadata search, usage tracking, federation between clusters, edge caching for geo-routing, mobile monitoring app.
 
 **Full API compatibility** with Amazon S3, S3 Tables, S3 Vectors and the Iceberg REST catalog; partial compatibility with IAM and STS (the actions listed) and with OpenStack Swift. Existing S3 clients and SDKs (AWS CLI, boto3 and the like) work unchanged, along with backup and sync tools such as rclone and restic:
 - Path-style and virtual-hosted-style addressing
@@ -463,7 +467,9 @@ maintainer_email: casjay@yahoo.com
 
 ### Data model & sensitivity
 
-- Bucket: name, owner, creation date, access setting, versioning, lock, quota, encryption, website, CORS, lifecycle, replication and notification settings. Owned by a user. Policies are sensitive.
+- Bucket: name, owner, creation date, access setting, versioning, lock, quota, encryption, website, CORS, lifecycle, replication and notification settings. Owned by a user or an organization. Policies are sensitive.
+- Organization: name, members and their roles.
+- Custom domain: domain name, owner, target bucket, verification and certificate state.
 - Multipart upload: bucket, key, parts, start time. Abandoned uploads expire.
 - Temporary credential: identifier, secret, parent key, narrowed permission, expiry. Highly sensitive.
 - Object: bucket, key, content, size, type, checksum, metadata, tags, ACL, versions, retention. Owned with its bucket. Content and custom metadata are sensitive.

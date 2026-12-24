@@ -1,22 +1,18 @@
 # TODO
 
-- [ ] Add to SPEC.md contracts for what AI.md has no contract for: the storage engine (on-disk format, placement, replication, erasure coding, consistency, repair), the S3 family and Swift APIs, the file access protocols, access key secret storage.
+- [ ] Add to SPEC.md contracts for what AI.md has no contract for: the storage engine (on-disk format, placement, replication, erasure coding, consistency, repair), the S3 family and Swift APIs, the file access protocols, custom domain to bucket mapping.
 - [ ] Verify the RFC set in IDEA.md is closed as AI.md "RFC-Based Applications" requires (every updating RFC and normative reference), then add one test or non-goal row per MUST.
 - [ ] Before building the MinIO and Garage data directory import, record how their formats are learned without using AGPL source.
 - [ ] Remove Garage from README.md, docs/, Cargo.toml comments and `src/garage/`, which still describe an embedded or forked Garage engine.
 - [ ] IDEA.md: reword bucket quotas and per-key rate limits as operator resource caps, 0 = unlimited (AI.md "Licensing & Features").
-- [ ] IDEA.md: describe organizations and custom domains, add their routes, and drop "multi-tenancy" from later releases (PART 34-36 are active in SPEC.md), including what a custom domain serves.
 - [ ] IDEA.md: list every project config key and secret key with default and meaning (AI.md PART 5 "Configuration Key Reference").
 - [ ] IDEA.md: pair every user-facing API route with a page (AI.md PART 1, pairing rule).
 - [ ] IDEA.md: state plain FTP and unencrypted NFS as labeled, off-by-default security tradeoffs; remove restated AI.md rules (the cluster mirror sentence).
-- [ ] SPEC.md: object and file protocol traffic cannot use the default limits (10 writes and 10 uploads per window, 10MB body, 30s read and write timeouts).
-- [ ] SPEC.md: access key secrets must be recoverable to verify S3 signatures, unlike hashed tokens.
 - [ ] Rename LICENSE to LICENSE.md (AI.md PART 2).
-- [ ] SPEC.md: S3 and Swift clients authenticate their own way; AI.md PART 8 allows this only on compatibility-layer routes, so declare those routes as such. File protocol logins need the same token mapping.
+- [ ] SPEC.md: S3 and Swift clients authenticate their own way; AI.md PART 8 allows this only on compatibility-layer routes, so declare those routes as such.
 - [ ] IDEA.md: name the config keys of each raw listener (`ftp.plain.*`, `ftp.tls.*`, `sftp.*`, `nfs.*`, passive port range) with defaults, per AI.md "Raw Protocol Ports".
 - [ ] IDEA.md: rewrite the API and page route tables with separate `Path` and `Method` columns, one backticked path per row; page routes also need `Form fields` and `Paired API route`, API routes a `GraphQL field` column (AI.md PART 14 "Template route inventory").
 - [ ] IDEA.md: give S3, S3 Tables, S3 Vectors, Iceberg, IAM/STS and Swift compatibility one row per target route marked implemented or not supported, plus the collision table (AI.md PART 14 "External API Compatibility").
-- [ ] SPEC.md: S3 access key and secret pairs are a second credential store; AI.md PART 14 says a compatibility credential carries one of its own tokens, so declare the exception.
 - [ ] IDEA.md and SPEC.md: say how object data is protected; AI.md PART 22 backups leave `{data_dir}` out unless `--include-data` is given, with fixed restore size limits.
 - [ ] SPEC.md: register buckets and objects in the data ownership registry so account export and deletion cover them (AI.md PART 11 "Data Request Lifecycle").
 - [ ] IDEA.md: give every project page and action a full contract (form fields, paired API route, authorization, response, audit event) and state the purpose of each project admin section (AI.md PART 17).
@@ -25,3 +21,4 @@
 - [ ] IDEA.md: the built-in `user` role only reads (AI.md PART 34 "User Roles & Permissions"); define which role or route override lets a user create and delete buckets, objects and access keys, and add the `Permission` route column.
 - [ ] Add to SPEC.md contracts for organization-owned resources under `/api/{api_version}/orgs/{slug}/...` (AI.md PART 34 "Organization-owned project resources").
 - [ ] Storage engine contract: an automatically pruned cluster node (`cluster.prune_after`, default 1h) must not lose its data assignments before the repair delay IDEA.md describes.
+- [ ] IDEA.md: declare a transfer rate limit class (`limit.{class}.requests` and `.window`, with defaults) for object traffic (AI.md PART 12 "Machine-only transfer routes").
