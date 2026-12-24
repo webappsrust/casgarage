@@ -7014,7 +7014,7 @@ edition = "2024"
 | Database | Crate | Feature Flag | Config Aliases | Notes |
 |----------|-------|--------------|----------------|-------|
 | **SQLite** | `sqlx` | `sqlite` | `sqlite2`, `sqlite3` | Pure Rust via bundled SQLite |
-| **libSQL** | `libsql` | (native) | `libsql`, `turso` | Remote only (Turso/sqld) |
+| **libSQL** | Hrana over HTTP (`reqwest`) | (native) | `libsql`, `turso` | Remote only (Turso/sqld) |
 | **PostgreSQL** | `sqlx` | `postgres` | `postgres`, `pgsql`, `postgresql` | Pure Rust, best performance |
 | **MySQL/MariaDB** | `sqlx` | `mysql` | `mysql`, `mariadb` | Pure Rust |
 | **MSSQL** | `tiberius` | (native) | `mssql`, `sqlserver` | Pure Rust |
@@ -7161,14 +7161,14 @@ sqlx = { version = "0.9", features = ["sqlite", "runtime-tokio", "migrate"] }
 
 ### libSQL Driver
 
-**Use `libsql` crate for libSQL/Turso. This is a REMOTE-ONLY driver.**
+**libSQL/Turso is a REMOTE-ONLY driver that speaks the Hrana protocol over HTTP (`POST {base}/v2/pipeline`) with the `reqwest` client of the tree. Never use the `libsql` crate: its remote feature pulls `rustls` 0.22 and `ring`, and `cargo tree -i ring` must print nothing.**
 
 | Mode | Description |
 |------|-------------|
 | **Turso Cloud** | Managed service at turso.tech |
 | **Self-hosted sqld** | Run your own libSQL server |
 
-**libSQL requires a server URL — it does NOT support embedded/local mode in a fully static musl build.** The crate is used with the `remote` feature only, so the local mirror (PART 8 -> `db.cache`) is not a libSQL feature: it is a second, separate handle opened with the SQLite driver on `cache.path`, and the remote database is the source of truth: in normal operation and for every conflict (remote wins). The one exception is an outage, when the writes the mirror has acknowledged are authoritative locally until the replay delivers them (PART 8 → "Local SQLite Mirror"). Restore seeding uses two handles the same way: the restored `server.db` is read with the SQLite driver and its rows are written to the empty remote database through the configured remote driver (libSQL, PostgreSQL, MySQL/MariaDB or MSSQL: the same for every remote driver, PART 21).
+**libSQL requires a server URL — it does NOT support embedded/local mode in a fully static musl build.** The driver is remote only, so the local mirror (PART 8 -> `db.cache`) is not a libSQL feature: it is a second, separate handle opened with the SQLite driver on `cache.path`, and the remote database is the source of truth: in normal operation and for every conflict (remote wins). The one exception is an outage, when the writes the mirror has acknowledged are authoritative locally until the replay delivers them (PART 8 → "Local SQLite Mirror"). Restore seeding uses two handles the same way: the restored `server.db` is read with the SQLite driver and its rows are written to the empty remote database through the configured remote driver (libSQL, PostgreSQL, MySQL/MariaDB or MSSQL: the same for every remote driver, PART 21).
 
 **URL Formats (both supported):**
 
@@ -7178,9 +7178,9 @@ sqlx = { version = "0.9", features = ["sqlite", "runtime-tokio", "migrate"] }
 | `https://` with token | `https://your-db.turso.io` + separate `token` field |
 | `http://` with token | `http://127.0.0.1:8080` + separate `token` field (a self-hosted sqld on a loopback or private-network host only) |
 
-**Self-hosted sqld.** sqld answers queries over plain HTTP by default, so a self-hosted target uses one of two forms. (1) `https://`: sqld behind a TLS-terminating reverse proxy (or with its own TLS); the certificate is verified against the system trust store, which is where a private CA goes ("Private CA" below; `ssl_ca` does not apply to libSQL). (2) `http://`: a deliberately restricted local mode, accepted only when the host is loopback (`127.0.0.0/8`, `::1`) or a private address, where a host name counts only when EVERY address it resolves to is in those ranges (RFC 1918 and IPv6 unique-local `fc00::/7`); any other `http://` host is rejected at configuration validation with a clear error, so a credential never crosses a public network unencrypted. `libsql://` always means TLS.
+**Self-hosted sqld.** sqld answers queries over plain HTTP by default, so a self-hosted target uses one of two forms. (1) `https://`: sqld behind a TLS-terminating reverse proxy (or with its own TLS); the certificate is verified against the embedded Mozilla roots, so it comes from a public CA ("Private CA" below). (2) `http://`: a deliberately restricted local mode, accepted only when the host is loopback (`127.0.0.0/8`, `::1`) or a private address, where a host name counts only when EVERY address it resolves to is in those ranges (RFC 1918 and IPv6 unique-local `fc00::/7`); any other `http://` host is rejected at configuration validation with a clear error, so a credential never crosses a public network unencrypted. `libsql://` always means TLS.
 
-**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or an older `server.yml`) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the libSQL driver is given no per-connection trust setting, so the database key `ssl_ca` ("Connection Strings" → TLS; `tls_ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `ssl_cert` and `ssl_key`: a self-hosted sqld behind a private CA needs that CA in the host's system trust store, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
+**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or an older `server.yml`) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the libSQL client has no per-connection trust setting, so the database key `ssl_ca` ("Connection Strings" → TLS; `tls_ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `ssl_cert` and `ssl_key`: a self-hosted sqld behind a private CA is reached through the `http://` private-network form or a proxy with a publicly trusted certificate, because the client trusts the embedded Mozilla roots only, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
 
 **Configuration:**
 ```yaml
@@ -7211,21 +7211,74 @@ fn validate_libsql(cfg: &DatabaseConfig) -> Result<(), AppError> {
 
 **Usage:**
 ```rust
-use libsql::{Builder, Connection};
+use serde_json::{json, Value};
 
-// The token is passed to the builder, never appended to the URL ("libSQL token in a URL")
-async fn open_libsql(url: &str, token: &str) -> Result<Connection, libsql::Error> {
-    let db = Builder::new_remote(url.to_string(), token.to_string())
-        .build()
-        .await?;
-    db.connect()
+// A libSQL/Turso database over the Hrana HTTP protocol (`POST {base}/v2/pipeline`), spoken with the
+// reqwest client of the tree: the `libsql` crate is never used, so rustls 0.22 and `ring` never enter the build.
+// The token travels in the Authorization header, never in the URL ("libSQL token in a URL")
+pub struct LibsqlClient {
+    http: reqwest::Client,
+    pipeline_url: String,
+    token: String,
+}
+
+impl LibsqlClient {
+    pub fn new(http: reqwest::Client, url: &str, token: &str) -> Self {
+        // libsql:// always means TLS
+        let base = match url.strip_prefix("libsql://") {
+            Some(rest) => format!("https://{rest}"),
+            None => url.to_string(),
+        };
+        Self {
+            http,
+            pipeline_url: format!("{}/v2/pipeline", base.trim_end_matches('/')),
+            token: token.to_string(),
+        }
+    }
+
+    // execute runs one statement with positional text arguments and returns its rows; a value is
+    // `{"type": "integer" | "float" | "text" | "blob" | "null", "value": ...}` as Hrana defines it
+    pub async fn execute(&self, sql: &str, args: &[&str]) -> Result<Vec<Vec<Value>>, AppError> {
+        let args: Vec<Value> = args
+            .iter()
+            .map(|a| json!({ "type": "text", "value": a }))
+            .collect();
+        let body = json!({ "requests": [
+            { "type": "execute", "stmt": { "sql": sql, "args": args } },
+            { "type": "close" }
+        ]});
+        let resp: Value = self
+            .http
+            .post(&self.pipeline_url)
+            .bearer_auth(&self.token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| AppError::DatabaseQuery(e.to_string()))?
+            .error_for_status()
+            .map_err(|e| AppError::DatabaseQuery(e.to_string()))?
+            .json()
+            .await
+            .map_err(|e| AppError::DatabaseQuery(e.to_string()))?;
+        let first = &resp["results"][0];
+        if first["type"] != "ok" {
+            return Err(AppError::DatabaseQuery(
+                first["error"]["message"].as_str().unwrap_or("libSQL error").to_string(),
+            ));
+        }
+        let rows = first["response"]["result"]["rows"].as_array().cloned().unwrap_or_default();
+        Ok(rows
+            .into_iter()
+            .map(|r| r.as_array().cloned().unwrap_or_default())
+            .collect())
+    }
 }
 ```
 
 **Cargo.toml:**
 ```toml
 [dependencies]
-libsql = "*"
+# No libsql crate: the Hrana client above needs only reqwest and serde_json, both already dependencies
 ```
 
 **When to use libSQL vs SQLite:**
@@ -7243,6 +7296,8 @@ libsql = "*"
 |-------|--------|-------------|
 | Any C-backed sqlite3 binding requiring a compiler | Breaks static musl builds | `sqlx` with `sqlite` feature |
 | `postgres` (old crate) | Outdated, less performant | `sqlx` with `postgres` feature |
+| `libsql` | Its remote feature pulls `rustls` 0.22 and `ring` (`cargo tree -i ring` must print nothing) | The Hrana HTTP client of "libSQL Driver" on `reqwest` |
+| `tiberius` with its default features | They pull `native-tls` and `openssl-sys` | `tiberius` with `default-features = false` and `features = ["tds73", "rustls"]` |
 | CGO-dependent FFI libraries | Rust uses musl — no CGO | Find pure Rust alternative |
 | `jsonwebtoken` < v9 | Security issues in old versions | `jsonwebtoken` latest |
 | `hyper` directly for routing | Low-level, verbose | `axum` |
@@ -7277,10 +7332,9 @@ panic = "unwind"
 [dependencies]
 # Database drivers
 sqlx = { version = "0.9", features = ["sqlite", "postgres", "mysql", "runtime-tokio", "tls-rustls-aws-lc-rs", "migrate"] }
-# libSQL/Turso (remote)
-libsql = "*"
-# MSSQL
-tiberius = "*"
+# libSQL/Turso (remote) is the Hrana HTTP client of "libSQL Driver", on reqwest: no libsql crate
+# MSSQL: rustls (aws-lc-rs) only; the default features pull native-tls and OpenSSL
+tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls"] }
 # MongoDB
 mongodb = "*"
 
@@ -9864,7 +9918,7 @@ These values are constants in code, never settings. A key of this name in a conf
 
 **Database part (legacy secrets).** The legacy secret keys that the table imports into `app_secrets` are handled after the database is open and its schema is applied, before any listener starts: for each such key the server inserts the row when it is missing, in one transaction, and only after that commit removes the key from the file it was found in (the same `.bak` copy and atomic rewrite). A crash between the two leaves the key in the file and the row in the database; the next start finds the row present and only removes the file key, and a file value never overrides an existing row.
 
-**Scheduler tasks.** A task `scheduler.{id}` has exactly the keys `enabled`, `schedule`, `retry_on_fail`, `retry_delay` and `timeout` (default `1h`; the lock lease is twice the configured timeout with a 10-minute minimum) (backup retention is NOT a task key: it lives only in `backup.retention`, PART 22). A task's description (shown on the admin Scheduler page) is built-in metadata of the task, never a key. Any other per-task key is ignored with ONE warning, and a built-in task that keeps its default values need not appear in any file.
+**Scheduler tasks.** A task `scheduler.{id}` has exactly the keys `enabled`, `schedule`, `retry_on_fail`, `retry_delay` and `timeout` (default: the smaller of `1h` and half the gap between runs, "Task deadline"; the lock lease is twice the configured timeout with a 10-minute minimum) (backup retention is NOT a task key: it lives only in `backup.retention`, PART 22). A task's description (shown on the admin Scheduler page) is built-in metadata of the task, never a key. Any other per-task key is ignored with ONE warning, and a built-in task that keeps its default values need not appear in any file.
 
 **Layout.** A file the server creates lists sections and keys in the order this specification lists them; a file it edits keeps its own order, so a change never reshuffles a file and diffs stay small.
 
@@ -9971,7 +10025,7 @@ These values are constants in code, never settings. A key of this name in a conf
 | MySQL, MariaDB | `tls=false` or `ssl=false`/`ssl=disabled` (disable), `tls=preferred` or `ssl=optional`/`ssl=preferred` (prefer), `tls=skip-verify`, `tls=true` or `ssl=true`/`ssl=required` (require); verification only through the keys above |
 | SQL Server | `encrypt=disable` (disable), `encrypt=true` (require, the server certificate is trusted); verification only through the keys above |
 | MongoDB | `tls=false` (disable), `tls=true` (require, `tlsInsecure` is implied); verification only through the keys above, `tlsCAFile` |
-| libsql | always TLS, verified against the system roots; `ssl_ca`, `ssl_cert` and `ssl_key` are not used |
+| libsql | always TLS, verified against the embedded Mozilla roots; `ssl_ca`, `ssl_cert` and `ssl_key` are not used |
 | Valkey, Redis | the scheme (`valkey://` and `redis://` off; `valkeys://` and `rediss://` on), or `tls=true` |
 
 ## Port Rules
@@ -11493,7 +11547,7 @@ security:
 | Domain match targets | A `domain` source is matched against exactly these values, never the request `Host` (that is this server's own name) and never a reverse DNS lookup of the client: (1) the host of the `Origin` header, else of the `Referer` header; (2) the domain of an email address the request submits (the contact and security forms); (3) the host of every URL the request asks the server to fetch or store (webhook targets, link destinations, any `url` field). A match on any target rejects the request with `403 FORBIDDEN` before the handler runs and counts against `blocklist_{id}` |
 | Domain normalization | Before matching and when loading: trim, lowercase, convert to ASCII (IDNA A-labels), drop a trailing dot, a port and userinfo, and ignore a request value that is an IP literal (the IP lists cover those). An entry `example.com` matches that name only; `*.example.com` matches every subdomain at a label boundary but not `example.com` itself, so list both to cover both. A wildcard over a public suffix (`*.com`, `*.co.uk`) is skipped and counted at load |
 
-**NVD (`cve_update`):** the API is paged. Request `resultsPerPage=2000` and advance `startIndex` until `totalResults` is reached. The first run downloads everything; later runs ask only for changes (`lastModStartDate` and `lastModEndDate`, a window of at most 120 days; a longer gap is walked in 120-day windows). Stay at or below 5 requests per 30 seconds without a key and 50 with `data.cve.api_key` set. Each NVD page request, including its response-body read, has a 5-minute timeout; only the configured scheduler task deadline bounds the full update. Records are stored as the API's `cve` objects in `nvd.json` (a JSON array); an incremental update replaces records with the same CVE `id`. Transient network timeouts, body-read failures or short bodies, `5xx`, `403`, and `429` are retryable. When `scheduler.cve_update.retry_on_fail` is true, the scheduler retries at most three times in that task run, after 5, 10, and 20 minutes; after exhaustion, the next daily scheduled run starts a fresh retry budget. When it is false, the scheduler does not retry. A failed attempt never commits temporary pages or merged state. Download pages into temporary state and validate the complete response and merged JSON before atomically replacing `nvd.json`; any timeout, short body, parse error, or incomplete pagination keeps the previous file untouched. A first download that never succeeds leaves no partial file. Startup never fails; health is `degraded` while serving a last-known-good file and `error` only when no valid file has ever loaded (never `critical`). **Timestamps:** NVD returns `published` and `lastModified` in UTC with no zone suffix (`1988-10-01T04:00:00.000`), which is not RFC 3339. Parse a value without a suffix as UTC and also accept one that carries `Z` or an offset. A record that cannot be parsed is skipped and counted, with ONE WARN per run giving the count and the first CVE `id`; it never fails the run. The run fails only when a non-empty page yields no valid record.
+**NVD (`cve_update`):** the API is paged. Request `resultsPerPage=2000` and advance `startIndex` until `totalResults` is reached. The first run downloads everything; later runs ask only for changes (`lastModStartDate` and `lastModEndDate`, a window of at most 120 days; a longer gap is walked in 120-day windows). Stay at or below 5 requests per 30 seconds without a key and 50 with `data.cve.api_key` set. Each NVD page request, including its response-body read, has a 5-minute timeout; only the configured scheduler task deadline bounds the full update. Records are stored as the API's `cve` objects in `nvd.json` (a JSON array); an incremental update replaces records with the same CVE `id`. Transient network timeouts, body-read failures or short bodies, `5xx` (a gateway timeout such as `524` included), `403`, and `429` are retryable. A page request answered `429` or `503` waits for its `Retry-After` (at most 5 minutes; 30 seconds when the header is absent) and repeats the same page up to 3 times before the attempt fails; those waits belong to the attempt, are never counted as a scheduler retry and never send an email. A run that exhausts its retries on these answers is an outage of the source, so it follows the dataset-task rule of "Repeat limit for scheduled task failures": the last good copy stays in use, health is `degraded`, and the email starts with the third consecutive failed run. When `scheduler.cve_update.retry_on_fail` is true, the scheduler retries at most three times in that task run, after 5, 10, and 20 minutes; after exhaustion, the next daily scheduled run starts a fresh retry budget. When it is false, the scheduler does not retry. A failed attempt never commits temporary pages or merged state. Download pages into temporary state and validate the complete response and merged JSON before atomically replacing `nvd.json`; any timeout, short body, parse error, or incomplete pagination keeps the previous file untouched. A first download that never succeeds leaves no partial file. Startup never fails; health is `degraded` while serving a last-known-good file and `error` only when no valid file has ever loaded (never `critical`). **Timestamps:** NVD returns `published` and `lastModified` in UTC with no zone suffix (`1988-10-01T04:00:00.000`), which is not RFC 3339. Parse a value without a suffix as UTC and also accept one that carries `Z` or an offset. A record that cannot be parsed is skipped and counted, with ONE WARN per run giving the count and the first CVE `id`; it never fails the run. The run fails only when a non-empty page yields no valid record.
 
 **Trivy DB (`cve_update`, when `data.trivy.enabled`):** pull `data.trivy.source` with an OCI registry client, read the `application/vnd.aquasec.trivy.db.layer.v1.tar+gzip` layer and extract its `trivy.db` and `metadata.json` into `trivy/`. The pull is skipped while `NextUpdate` in the stored `metadata.json` is still in the future.
 
@@ -12871,9 +12925,9 @@ PHASE 5: Server startup (actual server start)
       The service identity is fixed to `{internal_name}:{internal_name}` (when `{internal_name}` holds uppercase, the ACCOUNT and GROUP names are its lowercase form, for example `wordList` gives `wordlist`, because standard account tools reject mixed case; every path keeps the original spelling, and wherever this spec writes `{internal_name}:{internal_name}` as an account, read the lowercase form): no config key selects another user or group, so the early peek never reads one.
       The account's home directory is `{data_dir}`, and the account is created WITHOUT creating that directory (`useradd --no-create-home`, `pw useradd` without `-m`): step 8b creates every directory and step 8c chowns it, so the order account, directories, ownership never depends on a home directory that exists already.
    b. Create ALL directories, files and service definitions that are missing (while still root, every start):
-      ├─ {config_dir}/ and subdirs (ssl/, tor/)
-      ├─ {data_dir}/ and subdirs (db/, security/, tor/, tor/site/)
-      ├─ {cache_dir}/
+      ├─ {config_dir}/ and subdirs (ssl/, ssl/letsencrypt/, tor/)
+      ├─ {data_dir}/ and subdirs (db/, security/, security/geoip/, security/blocklists/, security/cve/, security/trivy/, update/, tor/, tor/site/)
+      ├─ {cache_dir}/ and {cache_dir}/tmp/ (the temporary directory of the backup and of every scheduled task)
       ├─ {log_dir}/
       ├─ {backup_dir}/
       ├─ {db_dir}/ (when it is not already under {data_dir})
@@ -12908,8 +12962,8 @@ PHASE 5: Server startup (actual server start)
 
 9. IF RUNNING AS USER (non-root) - setup user directories:
    ├─ Create {config_dir} (~/.config/{internal_org}/{internal_name}/)
-   ├─ Create {data_dir} (~/.local/share/{internal_org}/{internal_name}/)
-   ├─ Create {cache_dir} (~/.cache/{internal_org}/{internal_name}/)
+   ├─ Create {data_dir} (~/.local/share/{internal_org}/{internal_name}/) with the subdirectories of step 8b
+   ├─ Create {cache_dir} (~/.cache/{internal_org}/{internal_name}/) and {cache_dir}/tmp/
    ├─ Create {log_dir} (~/.local/log/{internal_org}/{internal_name}/)
    ├─ Create {backup_dir} (system backup dir if writable, else ~/.local/share/Backups/{internal_org}/{internal_name}/ — PART 8 GetBackupDir)
    ├─ Set permissions on EVERY start, recursively except {backup_dir} (only the directory itself): 0700 dirs and 0600 files (user-only access); nothing is group- or world-writable
@@ -13999,7 +14053,7 @@ CREATE TABLE IF NOT EXISTS app_secret_revocations (
 );
 ```
 
-`name` is the secret name used in PART 11 (`installation_secret`, `cookie_signing_key`, `csrf_token_secret`, and the `{name}_previous` and `{name}_previous_until` rotation rows); `value` is base64 text (or a UTC ISO 8601 timestamp for `*_until` and `*_at` rows); `updated_at` is UTC ISO 8601. **Startup initialization:** after the schema step, in ONE transaction, every generated secret whose row is missing is created from `crypto/rand` and inserted with `INSERT ... ON CONFLICT DO NOTHING`, so an existing row is never replaced and two processes starting together end with the same values. The values are never logged, never returned by an API, and are restored with the database from a backup.
+`name` is the secret name used in PART 11 (`installation_secret`, `cookie_signing_key`, `csrf_token_secret`, and the `{name}_previous` and `{name}_previous_until` rotation rows); `value` is base64 text (or a UTC ISO 8601 timestamp for `*_until` and `*_at` rows); `updated_at` is UTC ISO 8601. Every timestamp of this table is written by the application as RFC 3339 UTC with a `Z` suffix and read by the one shared timestamp parser of "Scheduled rotation of `cookie_signing_key`", never by a SQL default or a driver-specific time type. **Startup initialization:** after the schema step, in ONE transaction, every generated secret whose row is missing is created from `crypto/rand` and inserted with `INSERT ... ON CONFLICT DO NOTHING`, so an existing row is never replaced and two processes starting together end with the same values. The values are never logged, never returned by an API, and are restored with the database from a backup.
 
 **Why two databases?**
 - `users.db` can be backed up/restored independently
@@ -18132,7 +18186,7 @@ The root secret all other derived material hangs off. Without it, in-flight HMAC
 | Degraded | Refused while the remote database is unreachable (PART 8 → "Local SQLite Mirror"), and in Cluster Mode while any node reports `degraded`: the admin panel and `--maintenance secret rotate` answer an error naming the cause and automatic rotation waits for its next run, so every server keeps the same secret versions |
 | Retirement | The daily cleanup task deletes `{name}_previous` and `{name}_previous_until` once `_until` has passed. A row that still needs the retired value fails closed and logs `security.decrypt_failed` with the table and row id, never any content |
 
-**Scheduled rotation of `cookie_signing_key`.** The built-in task `cookie_key_rotation` runs daily and rotates the key through the same rotation service as a manual rotation (same order, grace period, audit intent and recovery) when the age of the key, `now` minus `updated_at` of the `app_secrets` row `cookie_signing_key`, is 90 days or more. The row's own `updated_at` is the only schedule state: a rotation rewrites it, so the next one is due 90 days later, and a server that was off for weeks rotates at its next run. The task does nothing while a previous value still exists, and while the rotation is refused as `Degraded`; it writes no state in either case and tries again at its next daily run. A failed rotation logs one WARN with the cause and changes nothing the visitor sees (the old key keeps signing and verifying), and the next daily run retries it from the start; the recovery rules above finish a half-done rotation at the next start. The actor is `scheduler` and the reason is `scheduled 90-day rotation`; the audit event is `security.cookie_signing_key_rotated`. During the 7-day overlap the previous key still verifies, as the key row above says. In Cluster Mode the task is a Global Task: one node runs it, because the key row is shared and the rotation service refuses a second rotation while a previous value exists.
+**Scheduled rotation of `cookie_signing_key`.** The built-in task `cookie_key_rotation` runs daily and rotates the key through the same rotation service as a manual rotation (same order, grace period, audit intent and recovery) when the age of the key, `now` minus `updated_at` of the `app_secrets` row `cookie_signing_key`, is 90 days or more. `updated_at` is written by the application as RFC 3339 UTC with a `Z` suffix (`2026-12-24T03:20:00Z`, never by a SQL default) and is read by the one shared timestamp parser, which accepts that form with or without fractional seconds, the `YYYY-MM-DD HH:MM:SS` form that SQLite `CURRENT_TIMESTAMP` writes (UTC), and the value a driver returns as a native time; a value that none of these parses is treated as an age that cannot be proven: the key is due, the task rotates it (the rotation rewrites `updated_at` in the canonical form) and logs ONE WARN that names the row and the value, so an unparseable timestamp can never make the task fail every day. The row's own `updated_at` is the only schedule state: a rotation rewrites it, so the next one is due 90 days later, and a server that was off for weeks rotates at its next run. The task does nothing while a previous value still exists, and while the rotation is refused as `Degraded`; it writes no state in either case and tries again at its next daily run. A failed rotation logs one WARN with the cause and changes nothing the visitor sees (the old key keeps signing and verifying), and the next daily run retries it from the start; the recovery rules above finish a half-done rotation at the next start. The actor is `scheduler` and the reason is `scheduled 90-day rotation`; the audit event is `security.cookie_signing_key_rotated`. During the 7-day overlap the previous key still verifies, as the key row above says. In Cluster Mode the task is a Global Task: one node runs it, because the key row is shared and the rotation service refuses a second rotation while a previous value exists.
 
 **Encryption key rotation order and recovery.** The audit intent `app_secrets.encryption_key_rotation_audit` (actor, reason, source IP or `local`, start time; no key material) is written first, in a transaction of its own, so the actor and the reason are durable before any key exists on disk. The new key is then generated in memory and written to the staged file `secrets.yml.new` (`0600`, fsynced) together with the new `security.encryption_key_version` and `security.encryption_key_rotated_at`; the previous key is then wrapped under the new key into the `encryption_key_previous` rows in ONE `Write` transaction; last, `secrets.yml.new` is atomically renamed over `secrets.yml`. A crash is recovered at the next start: a leftover `secrets.yml.new` with missing or unwrapped previous rows resumes the sequence from the first incomplete step using the staged key, and previous rows without any staged or persisted new key are discarded (the operator repeats the rotation). An intent with no staged `secrets.yml.new` and no previous rows is deleted with no event, because no key changed. Once the staged file or the previous rows exist, the recovery writes the rotation's audit event from that intent like any other rotation ("Failure" above).
 
@@ -41067,7 +41121,7 @@ Sent when an administrator creates an account: the account stays `pending_activa
 
 **Suppression:** `scheduler_error` fires only for tasks that have no dedicated failure event of their own. It is suppressed when a subsystem emits a more specific failure notification for the same execution: `backup_failed` suppresses it for backup tasks; `ssl_renewal_failed` suppresses it for SSL renewal tasks. Tasks with no dedicated failure event (`session_cleanup`, `token_cleanup`, `log_rotation`, `update_check`) still fire `scheduler_error` normally.
 
-**Repeat limit for scheduled task failures.** A task that keeps failing sends one email when it starts failing, then at most one every 24 hours while it keeps failing (a fixed interval, not a config key). This covers `scheduler_error` and the `backup_failed` and `ssl_renewal_failed` messages of scheduled runs, each counted per task. A successful run resets it, so the next failure emails at once. Retries never send their own email. Every run is still recorded in `scheduler_history`, the audit log and the server log. The state is held in memory, so a restart, or a cluster task moving to another node, may send one more.
+**Repeat limit for scheduled task failures.** A task that keeps failing sends one email when a run ENDS failed, then at most one every 24 hours while it keeps failing (a fixed interval, not a config key). A run ends failed after its last retry, or at once when `retry_on_fail` is false: a retry, a transient answer of an external source inside the run and a page-level wait never send an email, so one failing day is one email, never one per attempt. This covers `scheduler_error` and the `backup_failed` and `ssl_renewal_failed` messages of scheduled runs, each counted per task NAME (the name, never the `<task_name>@<node_id>` row key). A successful run resets it, so the next failure emails at once. The dataset tasks (`geoip_update`, `blocklist_update`, `cve_update`) fail on an outage of a third-party source that the node cannot fix and that keeps the last good copy in use, so their first two consecutive failed scheduled runs only log WARN and set the health state to `degraded`, and the email starts with the third consecutive failed run. In Cluster Mode the count is cluster-wide: before sending, a node claims the global state key `scheduler.notified.{task}` of `srv_cluster_state` (the time of the last email) with a compare-and-set that succeeds only when the value is empty or older than 24 hours, so a local task that fails on every node sends ONE email, not one per node; a node that loses the claim sends nothing. In Single Instance the state is held in memory, so a restart may send one more. Every run is still recorded in `scheduler_history`, the audit log and the server log.
 
 ### breach_notification
 
@@ -41775,6 +41829,10 @@ Every project MUST include these scheduled tasks:
 | **Run logging** | A successful run is logged at DEBUG; a failed run at WARN (ERROR when its retries are exhausted). A task that runs more often than every 5 minutes (`cluster_heartbeat`, `notification_queue`, project pollers) never logs success above DEBUG. Startup logs ONE INFO line listing the registered tasks |
 | **Timezone** | `scheduler.timezone` is an IANA name. The binary embeds the zone database (Go: `import _ "time/tzdata"` or the `timetzdata` build tag; Rust: `jiff` with its `tzdb-bundle-always` feature), so a scratch or minimal image works without tzdata files. An unknown name logs ONE warning that names the key and the default, and the default is used; if the default itself cannot load, the scheduler uses `UTC` and the warning says so. A message such as `invalid scheduler.timezone "X", using default "X"` is a bug |
 | **DST** | Cron expressions are evaluated in that timezone. A local time that does not exist (the spring-forward gap) runs once at the first valid instant after the gap; a local time that occurs twice (the autumn overlap) runs once, at its first occurrence. `@every` and UTC schedules are unaffected |
+| **Task deadline** | Every run has a deadline, `scheduler.{id}.timeout`, and the default is the SMALLER of `1h` and half the gap between the task's runs (never below 10 seconds): `tor_health` and `i2p_health` (every 10 minutes) get 5 minutes, `health_probe` (every 30 seconds) 15 seconds, `session_cleanup` (every 15 minutes) 7 minutes 30 seconds; a daily or weekly task such as a backup or a dataset refresh keeps `1h`, and a project task that needs longer sets the key. When the deadline passes, the run's context is cancelled, the run is recorded `failed` with the error `task exceeded its {timeout} deadline` (the configured value), and the lock is released at once (the lease only covers a node that died). A task never waits longer than its own interval, so a task that hangs cannot hide for an hour |
+| **Calls inside a task** | Every network, process and database call a task makes takes the run's context AND has its own timeout shorter than the deadline (a dial, a probe and a health request at most 30 seconds each; a restart waits for its readiness check for at most the bootstrap time of its service; `tor_health` and `i2p_health` ask the service manager for the restart and return, and never wait for the manager's own restart backoff). A task that ends only because its deadline passed has a missing call timeout: that is a defect of the task, not of the deadline |
+| **Directories** | A task uses only directories that startup created (step 8b, or step 9 in user mode: the config, data, cache, `{cache_dir}/tmp/`, log and backup directories and the dataset directories under `{data_dir}/security/`), so a task never needs `$HOME`, `$TMPDIR` or the working directory. A task creates only the per-item children of such a directory (a certificate directory per host, a dated archive) and removes only what it created; when a directory startup created is missing, the run fails naming the path and the next start recreates it, and the run never falls back to another location |
+| **Overlap** | A task that is still running when its next run is due is not started again: that occurrence is recorded `skipped` (DEBUG, no email) and the next occurrence after the running one finishes fires on its normal time. A global task is also single-flight across the cluster by its lock |
 
 **Self health check (`healthcheck_self`):** one `GET` of `{baseurl}/api/{api_version}/server/healthz` over loopback to the port the server has actually bound (the HTTPS listener when there is one, without certificate verification; `127.0.0.1` or `::1` for a wildcard bind, matching its address family), with no proxy and a fixed 10-second timeout. `200` succeeds, as does the `503` of maintenance mode (maintenance sends its own notification). Anything else fails the run. The handler reads only cached results ("Health Checks"), including before the first `health_probe` run, so this request never waits on a probe.
 
@@ -41995,7 +42053,7 @@ Attempt to acquire lock in database
            Skip execution (other node handling it)
 ```
 
-**Lock lease:** twice the configured task timeout, with a 10-minute minimum (2 hours for the default 1-hour task timeout); a node failure releases the lock after that lease expires, as defined by the scheduler lock protocol
+**Lock lease:** twice the configured task timeout, with a 10-minute minimum (2 hours for a 1-hour task timeout); a node failure releases the lock after that lease expires, as defined by the scheduler lock protocol
 
 ### Task Execution Flow
 
@@ -43827,6 +43885,10 @@ groups:
 | Connection TLS files | ✓ Always, when referenced | The files named by `ssl_ca`, `ssl_cert`, `ssl_key` (database), `tls_ca`, `tls_cert`, `tls_key` (cache), and `log.syslog.tls_ca_file`, `.client_cert_file`, `.client_key_file`, even without `--include-ssl`; only referenced files, not the whole `ssl/` directory. Restore the syslog files to their configured paths and restore the client key with mode `0600` |
 | External TLS files | ✓ Always, when referenced | The files named by `ssl.cert` and `ssl.key` that lie OUTSIDE `{config_dir}/ssl/` (a manually supplied certificate), even without `--include-ssl`: only those two files, stored under `ssl-external/` in the archive. On restore they are written into `{config_dir}/ssl/` (the key with mode `0600`) and `ssl.cert` and `ssl.key` are rewritten to those paths, so the restored config never points at a file the archive lacks |
 | `{data_dir}/` | Optional | Data files (flag: `--include-data`) |
+
+**Only the listed items.** A backup reads exactly the items of this table, by name; it never walks `{config_dir}` or `{data_dir}` wholesale. A file that is not named here (a provisioning or entrypoint marker such as a `.service-account-created` file, an editor swap file, anything a script left behind) is never opened, so it can neither fail a backup nor enter an archive. Every file the server or its entrypoint creates in `{config_dir}` or `{data_dir}` is owned by the service user (a step that runs as root creates it with `chown` to that user, or does not create it there). A LISTED item that cannot be read fails the run, which sends `backup_failed`, and the error names the path, its owner and mode and the uid the server runs as (`open {path}: permission denied (owner {uid}, mode {mode}, running as {uid})`), never only the bare system error.
+
+**Where a backup stages its files.** The snapshot and the archive are staged in `{cache_dir}/tmp/` (the application's temporary directory, "Auto-cleaned"), with the archive finished beside its final path in `{backup_dir}` so the rename stays on one filesystem. A backup never uses the project temp root of the build and test rules (`${TMPDIR:-$HOME/.local/tmp}/...`): that tree is for development and tests, and a service user's `$HOME` may not exist or be writable (`mkdir /root/.local: permission denied`). `{cache_dir}/tmp/` is created at startup with the other app directories (step 8b, or step 9 in user mode), so the run only uses it; when it is missing the run fails naming the path ("Directories" of the scheduler rules), and `{backup_dir}` is the directory step 8b creates and step 8j probes.
 
 **Remote database (PostgreSQL, MySQL, MariaDB, MSSQL, libSQL/Turso: every remote driver of the standard database; MongoDB is project-specific data only, never the standard database, so it is outside standard backup, restore and database selection):** the remote database itself is never part of a backup (its `app_secrets` rows are the one exception, exported as `app_secrets.json`), and that is neither an error nor a warning (a remote database is backed up by its own provider; the backup writes one `info` line naming the driver and records it as the manifest field `source_driver`). On restore with a remote driver configured, the archive's `app_secrets.json` is applied only when the remote has no `app_secrets` rows (a new setup generates them exactly as at first start); an archive taken with the SQLite driver (manifest `source_driver` is `sqlite`; an older archive without the field counts as SQLite exactly when its `contents` list both `server.db` and `users.db`) seeds an empty remote database from its restored local `server.db` and `users.db`, exactly as a new setup initializes it; a remote database that already holds application data (any row in a table other than `app_secrets`) is left untouched, which includes never seeding it from the archive's local databases. The two conditions are independent and never override one another: `app_secrets.json` is applied exactly when the remote has no `app_secrets` rows, whether or not it holds application data, and the seeding or untouched rule looks only at the application tables.
 
@@ -72368,7 +72430,7 @@ Back on /server/{admin_path}/nodes/add:
 | MySQL/MariaDB | `sqlx` with `mysql` feature | YES | Widely supported |
 | MSSQL | `tiberius` | YES | Windows environments |
 | SQLite | `sqlx` with `sqlite` feature | YES | Single instance only |
-| libSQL/Turso | `libsql` crate | YES | Remote, Single Instance only (one server uses it; never shared by a cluster) |
+| libSQL/Turso | Hrana over HTTP (`reqwest`) | YES | Remote, Single Instance only (one server uses it; never shared by a cluster) |
 
 ### Schema Migration
 
