@@ -981,7 +981,7 @@ Every project ships workflow files for all five CI/CD providers. Same gates, dif
 - `image-scan` (Trivy) — conditional on Dockerfile present; builds its own image first (host-runner job, no `needs`)
 
 **GitHub Actions job ordering (`needs:`):**
-- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it); security jobs also run on weekly schedule via `if:` conditions
+- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it; GitLab alone splits it into `image-build` then `image-scan`, joined by `needs`, because the Trivy image has no Docker client, and both run on the same schedule); security jobs also run on weekly schedule via `if:` conditions
 - `licenses.yml` (recommended, not required): the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build)
 - Cross-workflow ordering via branch protection; never `workflow_run`
@@ -3052,7 +3052,8 @@ resize_for_context() {
   elif command -v sips          >/dev/null 2>&1; then sips -Z 1000 "$img" --out "$out" >/dev/null
   elif command -v ffmpeg        >/dev/null 2>&1; then ffmpeg -loglevel error -y -i "$img" -vf "scale='min(1000,iw)':'min(1000,ih)':force_original_aspect_ratio=decrease" "$out"
   else
-    echo "ERROR: no image resizer found. Install one of: imagemagick (magick/convert), graphicsmagick (gm), libvips (vipsthumbnail), or use macOS sips. Cannot safely read $img at ${w}x${h}." >&2
+    echo "ERROR: no image resizer found. Install one of: imagemagick (magick/convert), graphicsmagick (gm), libvips (vipsthumbnail)" >&2
+    echo "       Or use macOS sips. Cannot safely read $img at ${w}x${h}." >&2
     return 2
   fi
   echo "$out"
@@ -6070,7 +6071,7 @@ The source of each release is the tag it was built from: {repository_url}
 | Allowed only when IDEA.md names it | `AGPL-3.0-*` |
 | Denied: cannot be combined with GPL-3.0 or not open source | `GPL-2.0-only`, `AGPL-1.0-*`, `SSPL-1.0`, `BUSL-*`, `Commons-Clause`, `Elastic-2.0`, `Confluent-Community-*`, `OpenSSL` (the old OpenSSL/SSLeay text), `BSD-4-Clause`, unknown or unclassified |
 
-A dual-licensed dependency is accepted when any one alternative is allowed. Keep every upstream notice; an LGPL or GPL dependency also needs its license text and a link to its source. Independent manuals, datasets, fonts and images distributed alongside the application may keep their own licenses when every condition is met: record provenance and license per item.
+A dual-licensed dependency is accepted when any one alternative is allowed. Keep every upstream notice; an LGPL or GPL dependency also needs its license text and a link to its source. Independent manuals, datasets, fonts and images distributed alongside the application may keep their own licenses when every condition is met: record provenance and license per item. A `GPL-2.0-only` dataset is never embedded in the binary; it may only be fetched at run time as a separate file with its license.
 
 **The check.** `cargo deny check licenses` allows exactly this list; `about.toml` accepts the same ids.
 
@@ -7358,7 +7359,7 @@ impl LibsqlClient {
 | `redis` < v0.23 | Old import path / API | `redis` latest |
 | Any crate requiring dynamic linking on musl | Breaks static builds | Find statically linkable alternative |
 
-**Musl Static Build Rule:** All crates must compile cleanly with `--target x86_64-unknown-linux-musl`. If a crate requires dynamic linking or a system C library, find a pure Rust alternative or don't use it; a crate that vendors its C code and links it statically is allowed. **Static check (every release target).** On Linux musl, `readelf -d` shows no `NEEDED` entry and `readelf -l` shows no interpreter (a `static-pie` or statically linked ELF). A Windows executable imports only system DLLs (`KERNEL32`, `ADVAPI32`, `bcrypt`, `ntdll` and the `api-ms-win-*` Universal CRT forwarders), never a mingw runtime DLL or a third-party DLL. macOS and BSD follow the platform lines of the single-static-binary rule. A crate that vendors C is allowed when the release binary of every target passes this check; it was verified in `casjaysdev/rust:latest` for `rustls` with `aws-lc-rs` and `prefer-post-quantum` (`x86_64-unknown-linux-musl` static-pie, `aarch64-unknown-linux-musl` statically linked through `cargo zigbuild`, `x86_64-pc-windows-gnu` with system DLLs only; `aarch64-pc-windows-gnullvm` with system DLLs only). The rule covers the code that ships in the binary. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build and run on the image's dynamic musl host (they cannot be static, and need no `--target`), so a proc-macro crate such as `askama_derive` or `thiserror` is allowed; only the binary they help produce must be static ("Test host and static linking").
+**Musl Static Build Rule:** All crates must compile cleanly with `--target x86_64-unknown-linux-musl`. If a crate requires dynamic linking or a system C library, find a pure Rust alternative or don't use it; a crate that vendors its C code and links it statically is allowed. **Static check (every release target).** On Linux musl, `readelf -d` shows no `NEEDED` entry and `readelf -l` shows no interpreter (a `static-pie` or statically linked ELF). A Windows executable imports only Windows OS system DLLs (for example `KERNEL32`, `ADVAPI32`, `bcrypt`, `ntdll` and the `api-ms-win-*` Universal CRT forwarders), never a mingw runtime DLL or a third-party DLL. macOS and BSD follow the platform lines of the single-static-binary rule. A crate that vendors C is allowed when the release binary of every target passes this check; it was verified in `casjaysdev/rust:latest` for `rustls` with `aws-lc-rs` and `prefer-post-quantum` (`x86_64-unknown-linux-musl` static-pie, `aarch64-unknown-linux-musl` statically linked through `cargo zigbuild`, `x86_64-pc-windows-gnu` with system DLLs only; `aarch64-pc-windows-gnullvm` with system DLLs only). The rule covers the code that ships in the binary. Procedural macros, `build.rs` scripts and their build-dependencies are HOST tools, not part of the runtime target: they build and run on the image's dynamic musl host (they cannot be static, and need no `--target`), so a proc-macro crate such as `askama_derive` or `thiserror` is allowed; only the binary they help produce must be static ("Test host and static linking").
 
 **No exception needed for SAML:** the `saml` crate (danielkov/saml) is pure Rust with no C-library dependency, so SAML-enabled builds stay fully static musl like every other feature — see the maturity note in the Authentication table above instead.
 
@@ -8556,7 +8557,7 @@ maintenance:
 |------|----------|
 | **Node-local and shared keys** | NODE-LOCAL keys: `server.port`, `server.address`, `server.fqdn`, `server.mode`, `server.api_version`, `server.baseurl`, `server.pid`, `server.daemonize`, `debug.*` (the debug SETTINGS), `db.*` (the node's own connection to the shared database and its local mirror, including its credentials `db.password`, `db.token` and the credential inside `db.url`; `cache.*` likewise with `cache.password` and the credential inside `cache.url`: secrets that live in `secrets.yml` but are NODE-LOCAL, because a node needs them to reach `srv_secrets` at all), `cache.*`, `ssl.*`, `proxy.*` (the trusted proxies and the client IP header), and exactly three keys of the `cluster.*` section, the node's own identity and membership (`cluster.node_id`, `cluster.display_name`, `cluster.public_url`): they belong to that node and are never taken from the database, so a shared value can never overwrite a node's distinct ID. `cluster.enabled` is not a setting at all: topology is selected solely by the primary database (a shared remote database makes a node a cluster member), and `cluster.enabled` in the health output is that derived, read-only status. Every other key is SHARED, including `cluster.prune_after` and any other `cluster.*` key a project defines. Credentials (`secrets.yml`) are not part of this sync: they are shared through the separate encrypted secrets sync ("Secrets File" → Cluster Mode), except the node-local connection credentials (`db.password`, `db.token`, `cache.password` and the credentials inside `db.url` and `cache.url`), which are never synced |
 | **`server.d/cluster.yml`** | Generated by the node from the database: every shared key, written atomically (temporary file, fsync, rename), `0600`, starting with the fixed comment `# Generated from the cluster database. Do not edit: change shared settings in the admin panel, the CLI or the API.` It is applied after every other drop-in whatever its name sorts as, so a shared value is the same on every node. A shared key that a node-local file (`server.yml` or a hand-written drop-in) also sets is shadowed by it: the startup log names each such key once (warning), and changing it there has no effect |
-| **Initialization** | The first node to reach an EMPTY database takes the initialization lock (an advisory lock in PostgreSQL and MySQL, `sp_getapplock` with `@LockOwner = 'Session'` in MSSQL; SQLite is Single Instance and has no `srv_config`, so it has no initialization lock) and writes its running, merged value of every SHARED key into the `srv_config` table, one row per dotted key (`updated_by: node:{id}`), then releases the lock. Every other node finds the table filled, so all nodes start from the same settings |
+| **Initialization** | The first node to reach an EMPTY database takes the initialization lock (an advisory lock in PostgreSQL and MySQL, `sp_getapplock` with `@LockOwner = 'Session'` in MSSQL; SQLite is Single Instance and has no `srv_config`, so it has no initialization lock) writes its own `nodes` row and `cluster.primary` in one `Write` transaction (a heartbeat that finds no row for its node inserts it), and writes its running, merged value of every SHARED key into the `srv_config` table, one row per dotted key (`updated_by: node:{id}`), then releases the lock. Every other node finds the table filled, so all nodes start from the same settings |
 | **Changes** | The admin panel, the CLI and the API write a SHARED key to the database first; then every node regenerates its `server.d/cluster.yml` ("Sync to file"). A NODE-LOCAL key is written to the node's own file that supplies it (PART 5 → "Configuration Files"). Every shared key always has its row (the initialization writes one for each), so resetting a shared key writes its default value to the row and never deletes it: the generated `server.d/cluster.yml` therefore lists every shared key and a lower local layer never shows through a shared value. Only the mirrored `assets.{name}` rows have tombstones |
 | **Hand edits** | `server.d/cluster.yml` is generated: a hand edit of it is overwritten at the next sync. A shared setting is changed only through the admin panel, the CLI or the API; a hand edit of a shared key in `server.yml` or a drop-in is shadowed (above) and has no effect |
 | **Sync to file** | A node regenerates `server.d/cluster.yml` after every change it applies, at startup and every 5 minutes; values only, in the order this specification lists the keys |
@@ -8922,7 +8923,7 @@ impl CreateResourceRequest {
 
 ## Environment Variables
 
-**Which variables are read when.** An environment variable is read at EVERY start only when it locates the app's files, binds its listener, names the host, selects the run mode or shapes terminal output: values a service definition or a container sets per deployment, which must win over the files and must never be stored. Every other variable is INIT-ONLY: it is read once, on the first run, to seed `server.yml` (a credential goes to `secrets.yml`), and is ignored afterwards; a later change of an init-only variable has no effect, and the setting is changed in the files or the admin panel instead ("Configuration Files"). An every-start variable is never written to any file, overrides every file, and appears read-only in the admin panel and in `--maintenance config show` with the variable named as its source (a variable that has no configuration key, such as `DATABASE_DIR`, is listed there in its own `environment` group with its name, effective value and source `environment`), except `PID_FILE` and `DEBUG`: the PID file path is an operational path with no configuration key (`server.pid` only turns the PID file on or off) and the debug flag is a per-run opt-in that deliberately has no `server.yml` key ("Debug Flag"), so neither is stored and neither `--maintenance config show` nor the admin panel lists them. No other variable is read (there is no generic `{PROJECT_NAME}_*` override, and the client binaries follow the same rule with their own closed lists), with one explicit exception: a variable that the operator names in a `${NAME}` reference inside a configuration value ("Connection Strings" → "References") is read at every configuration load. That is the operator's own indirection, so the name needs no declaration and is never written to a file. The closed lists govern configuration overrides only: operational detection inputs are read where their own sections define them and never feed a key or appear in `--maintenance config show` as a source. They are `DISPLAY` and `WAYLAND_DISPLAY` (display and privilege detection), `container`, `KUBERNETES_SERVICE_HOST`, `INVOCATION_ID`, `RC_SVCNAME`, `SVDIR` and `S6_LOGGING` (container and service-manager detection), `SSH_CLIENT`, `SSH_TTY`, `SSH_CONNECTION`, `MOSH`, `TMUX`, `STY`, `__CFBundleIdentifier` (macOS) and `SESSIONNAME` (Windows) (remote, multiplexer and GUI-session detection), `SHELL` (completion shell detection), the platform base directories `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `ProgramData` and `TMPDIR` (default paths) and, for CLI output only, `LANG` and `LC_ALL` (the system-locale step of language selection; a configured language key or flag outranks them).
+**Which variables are read when.** An environment variable is read at EVERY start only when it locates the app's files, binds its listener (the `{PROTO}_PORT` overrides of "Raw Protocol Ports" included), names the host, selects the run mode or shapes terminal output: values a service definition or a container sets per deployment, which must win over the files and must never be stored. Every other variable is INIT-ONLY: it is read once, on the first run, to seed `server.yml` (a credential goes to `secrets.yml`), and is ignored afterwards; a later change of an init-only variable has no effect, and the setting is changed in the files or the admin panel instead ("Configuration Files"). An every-start variable is never written to any file, overrides every file, and appears read-only in the admin panel and in `--maintenance config show` with the variable named as its source (a variable that has no configuration key, such as `DATABASE_DIR`, is listed there in its own `environment` group with its name, effective value and source `environment`), except `PID_FILE` and `DEBUG`: the PID file path is an operational path with no configuration key (`server.pid` only turns the PID file on or off) and the debug flag is a per-run opt-in that deliberately has no `server.yml` key ("Debug Flag"), so neither is stored and neither `--maintenance config show` nor the admin panel lists them. No other variable is read (there is no generic `{PROJECT_NAME}_*` override, and the client binaries follow the same rule with their own closed lists), with one explicit exception: a variable that the operator names in a `${NAME}` reference inside a configuration value ("Connection Strings" → "References") is read at every configuration load. That is the operator's own indirection, so the name needs no declaration and is never written to a file. The closed lists govern configuration overrides only: operational detection inputs are read where their own sections define them and never feed a key or appear in `--maintenance config show` as a source. They are `DISPLAY` and `WAYLAND_DISPLAY` (display and privilege detection), `container`, `KUBERNETES_SERVICE_HOST`, `INVOCATION_ID`, `RC_SVCNAME`, `SVDIR` and `S6_LOGGING` (container and service-manager detection), `SSH_CLIENT`, `SSH_TTY`, `SSH_CONNECTION`, `MOSH`, `MOSH_IP`, `MOSH_KEY`, `TMUX`, `STY`, `__CFBundleIdentifier` (macOS) and `SESSIONNAME` (Windows) (remote, multiplexer and GUI-session detection), `SHELL` (completion shell detection), the platform base directories `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `ProgramData` and `TMPDIR` (default paths) and, for CLI output only, `LANG` and `LC_ALL` (the system-locale step of language selection; a configured language key or flag outranks them).
 
 ### Every-Start Variables
 
@@ -9132,7 +9133,7 @@ metrics:
 | `server.pid` | `true` | Create and check the PID file at start (false: none outside containers) |
 | `server.daemonize` | `false` | Detach from the terminal at start (a service manager is the normal way) |
 | `server.token` | (generated) | Operator token (secret): generated at first run when empty, kept in `secrets.yml` |
-| `server.baseurl` | `/` | Path prefix when served below a sub-path; empty or `/` serves from the root |
+| `server.baseurl` | `/` | Path prefix when served below a sub-path; empty or `/` serves from the root. The prefix covers application routes; `/robots.txt` and `/.well-known/**` are defined by their protocols at the origin root and are answered there too |
 
 #### `config.*`: Directories
 
@@ -9279,7 +9280,7 @@ metrics:
 |-----|---------|-------------|
 | `ssl.enabled` | `false` | Serve HTTPS directly (false: plain HTTP behind a reverse proxy) |
 | `ssl.letsencrypt.enabled` | `false` | Obtain and renew certificates from Let's Encrypt |
-| `ssl.cert` | `""` | Manual certificate path (PEM, full chain; user managed, no auto-renewal); when set and loadable the pair is used INSTEAD of auto-detection |
+| `ssl.cert` | `""` | Manual certificate path (PEM, full chain; user managed, no auto-renewal, even when the path is under `{config_dir}/ssl/letsencrypt/`: an explicit `ssl.cert` decides ownership); when set and loadable the pair is used INSTEAD of auto-detection |
 | `ssl.key` | `""` | Manual private-key path (PEM); empty means the key is in the `ssl.cert` file; a key without `ssl.cert` is ignored with ONE warning; a pair that cannot be loaded is ONE warning and auto-detection applies ("Startup Never Fails") |
 | `ssl.min_version` | `"TLS1.2"` | TLS1.2, TLS1.3 |
 | `ssl.letsencrypt.email` | `""` | ACME account e-mail; empty uses `contact.admin.email` |
@@ -9708,7 +9709,7 @@ metrics:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `i2p.enabled` | `false` | Truthy or falsy; the default is true in an application container and false elsewhere |
-| `i2p.expose` | `false` | Publish the `.b32.i2p` address in `/api/autodiscover` |
+| `i2p.expose` | `false` | Publish the `.b32.i2p` address on public surfaces (`/api/autodiscover` and the others PART 11 lists) |
 | `i2p.binary` | `""` | Path of `i2pd`; empty = detect |
 | `i2p.sam_address` | `""` | External SAM bridge `host:port`, used only when no `i2pd` binary exists |
 
@@ -9731,8 +9732,8 @@ metrics:
 | `privacy.data.stored_on_server` | `true` | Where is user data stored? All data on this server (not third-party cloud) |
 | `privacy.data.sharing` | `[{condition: analytics, when: "Tracking configured (tracking.type set) AND user consents", data: "Page views, browser type, country; the provider also receives the visitor's IP address, because the visitor's browser contacts it"}, {condition: email, when: "SMTP configured for sending emails", data: "Email address, message content"}, {condition: user_initiated, when: "User explicitly shares content (social buttons, exports)", data: "Whatever user chooses to share"}]` | When data MAY be shared with third parties |
 | `privacy.retention.period` | `"Account data is retained while your account is active. Upon account deletion, all personal data is permanently deleted within 30 days. Anonymized analytics data may be retained for up to 12 months."` | How long user data is kept (shown on privacy page) |
-| `privacy.retention.export_available` | `true` | Can users export their data? |
-| `privacy.retention.deletion_available` | `true` | Can users delete their account? |
+| `privacy.retention.export_available` | `true` | Can users export their data? Shown only when the project has accounts (PART 34); without them it is treated as `false` and every account sentence of the privacy defaults is omitted |
+| `privacy.retention.deletion_available` | `true` | Can users delete their account? Same account condition as the row above |
 | `privacy.consent.show_until_acknowledged` | `true` | Show the banner until the visitor acts |
 | `privacy.consent.message` | `"In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data is stored on our servers and is never sold."` | Non-essential cookies and tracking are OPT-IN |
 | `privacy.consent.message_if_sold` | `"In accordance with the EU GDPR law this message is being displayed. We use cookies for essential site functionality and, with your consent, for preferences and analytics. Your data may be shared with or sold to third parties as described in our Privacy Policy."` | Banner message when `privacy.data.sold` is `true` (dynamic) |
@@ -9866,7 +9867,7 @@ The `compliance.*` keys are exactly the switches above. An option of one standar
 |-----|---------|-------------|
 | `debug.log_queries` | `true` | Log SQL queries in debug mode |
 | `debug.log_cache` | `true` | Log cache operations in debug mode |
-| `debug.log_bodies` | `false` | Log request and response bodies in debug mode |
+| `debug.log_bodies` | `false` | Log request and response bodies in debug mode; never for a payload IDEA.md says is not logged (model-provider requests and responses, for example) |
 | `debug.max_body_log_size` | `10KB` | Largest body logged |
 | `debug.runtime_endpoints` | `true` | Serve runtime endpoints in debug mode |
 | `debug.profiling` | `true` | Serve the profiling endpoints (flamegraph, tokio-console) in debug mode |
@@ -11684,7 +11685,7 @@ security:
 | **Linux/BSD** | `WAYLAND_DISPLAY` or `DISPLAY` | Wayland preferred over X11 |
 | **macOS** | Always, unless SSH or a process outside the user's GUI session (a LaunchDaemon) | Native Cocoa display |
 | **Windows** | Always (unless service) | Native Win32 display |
-| **SSH/Mosh** | `SSH_CLIENT`, `SSH_TTY`, `SSH_CONNECTION`, `MOSH` | No GUI, TUI or CLI only |
+| **SSH/Mosh** | `SSH_CLIENT`, `SSH_TTY`, `SSH_CONNECTION`, `MOSH`, `MOSH_IP`, `MOSH_KEY` | No GUI, TUI or CLI only |
 
 ### Display Environment Detection
 
@@ -11742,7 +11743,7 @@ impl DisplayEnv {
         };
 
         let is_ssh = env::var("SSH_CLIENT").is_ok() || env::var("SSH_TTY").is_ok() || env::var("SSH_CONNECTION").is_ok();
-        let is_mosh = env::var("MOSH").is_ok()
+        let is_mosh = env::var("MOSH").is_ok() || env::var("MOSH_IP").is_ok() || env::var("MOSH_KEY").is_ok()
             || terminal_type.contains("mosh");
         let is_screen = env::var("STY").is_ok() || env::var("TMUX").is_ok();
 
@@ -12553,7 +12554,8 @@ NO_COLOR=1 {project_name} --status | grep -E '✅|❌|⚠️|🚀'
 --baseurl {path}
 # Show status and health (exit 0=healthy, 1=degraded or unhealthy)
 --status
-# Service control takes exactly one value, the next token taken literally, so a value may begin with -- (--service --install is --service with the value --install, never two flags); only these eight values are valid: start, restart, stop, reload, --install, --uninstall, --disable, --help
+# Service control takes exactly one value, the next token taken literally, so a value may begin with -- (--service --install is --service with the value --install, never
+# two flags); only these eight values are valid: start, restart, stop, reload, --install, --uninstall, --disable, --help
 --service {start,restart,stop,reload,--install,--uninstall,--disable,--help}
 # Daemonize (detach from terminal)
 --daemon
@@ -13879,7 +13881,7 @@ CREATE TABLE IF NOT EXISTS app_secret_revocations (
 );
 ```
 
-`name` is the secret name used in PART 11 (`installation_secret`, `cookie_signing_key`, `csrf_token_secret`, and the `{name}_previous` and `{name}_previous_until` rotation rows); `value` is base64 text (or a UTC ISO 8601 timestamp for `*_until` and `*_at` rows); In the primary database `value` is stored as written here, not encrypted, except where a row's own rule wraps it (`encryption_key_previous`, `pgp_priv_enc`); only the local mirror wraps every value. A read base64-decodes it, unwrapping first where its rule says so. `updated_at` and `app_secret_revocations.revoked_at` are UTC ISO 8601 text timestamps. Both are written by the application as RFC 3339 UTC with a `Z` suffix and read by the one shared timestamp parser of "Scheduled rotation of `cookie_signing_key`"; their schema explicitly stores text, never a SQL default or a driver-specific time type. **Startup initialization:** after the schema step, in ONE transaction, every generated secret whose row is missing is created from `crypto/rand` and inserted with `INSERT ... ON CONFLICT DO NOTHING`, so an existing row is never replaced and two processes starting together end with the same values. The values are never logged, never returned by an API, and are restored with the database from a backup.
+`name` is the secret name used in PART 11 (`installation_secret`, `cookie_signing_key`, `csrf_token_secret`, and the `{name}_previous` and `{name}_previous_until` rotation rows); `value` is base64 text (or a UTC ISO 8601 timestamp for `*_until` and `*_at` rows); In the primary database `value` is stored as written here, not encrypted, except where a row's own rule wraps it (`encryption_key_previous`, `pgp_priv_enc`); only the local mirror wraps every value. A read base64-decodes it, unwrapping first where its rule says so. `updated_at` and `app_secret_revocations.revoked_at` are UTC ISO 8601 text timestamps. Both are written by the application as RFC 3339 UTC with a `Z` suffix and read by the one shared timestamp parser of "Scheduled rotation of `cookie_signing_key`"; their schema explicitly stores text, never a SQL default or a driver-specific time type. A legacy column that is nullable or has a default is left as it is, with no table rebuild: the application always writes the value. No runtime path reads `revoked_at`; the parser covers it in tests. **Startup initialization:** after the schema step, in ONE transaction, every generated secret whose row is missing is created from `crypto/rand` and inserted with `INSERT ... ON CONFLICT DO NOTHING`, so an existing row is never replaced and two processes starting together end with the same values. The values are never logged, never returned by an API, and are restored with the database from a backup.
 
 **Why two databases?**
 - `users.db` can be backed up/restored independently
@@ -16220,7 +16222,7 @@ pub fn is_valid_host(host: &str, dev_mode: bool, project_name: &str) -> bool {
 
 ### SSL/Let's Encrypt FQDN Requirements
 
-When requesting SSL certificates (Let's Encrypt), the FQDN must be **publicly resolvable**. This uses the same validation as production mode - no internal/dev-only TLDs allowed.
+When requesting SSL certificates (Let's Encrypt), the FQDN must be **publicly resolvable**. This uses the same validation as production mode - no internal/dev-only TLDs allowed. An IP literal never qualifies (a `{fqdn}` that fell back to a public IP gets no certificate request), and "publicly resolvable" means a name with a public suffix whose live DNS lookup succeeds.
 
 **Rust Implementation for SSL validation:**
 
@@ -16421,7 +16423,7 @@ pub struct RequestId(pub String);
 | Compatibility-layer routes | Accept exactly the credential form the emulated protocol defines (for example an API-key header), on that layer's routes only |
 | Priority | There is no priority list: no `Authorization` header means anonymous |
 | `401` | A missing, invalid, expired or revoked token returns `401` with `WWW-Authenticate: Bearer realm="{project_name}"` (RFC 6750 §3); an invalid, expired or revoked token adds `error="invalid_token"` |
-| `403` | A valid token without the needed scope or ownership returns `403`; when the route is bearer-protected the response adds `WWW-Authenticate: Bearer error="insufficient_scope"` |
+| `403` | A valid token without the needed scope or ownership returns `403`; when the route is bearer-protected the response adds `WWW-Authenticate: Bearer error="insufficient_scope"`. This is authorization, not an authentication failure, so the uniform authentication-failure response does not apply |
 | Logging | The `Authorization` value is never logged and never echoed in an error body |
 
 `X-CSRF-Token` and `X-XSRF-Token` carry the CSRF token on web forms; they are not credentials. Service-to-service calls use the same Bearer token — there is no separate internal-token header.
@@ -18302,14 +18304,14 @@ When `DEBUG=true` is active and an error occurs, the canonical error body (PART 
 
 ### Output Sanitization Pipeline
 
-**Every public response passes through a sanitization pipeline before it leaves the server. The pipeline is a single chokepoint — features cannot opt out, only add additional filters.**
+**Every public response passes through a sanitization pipeline before it leaves the server. The pipeline is a single chokepoint — features cannot opt out, only add additional filters.** For HTML and text responses the field allow-list applies to the view model handed to the template (only public fields exist on it), and redaction and truncation apply to the values as they are put into it.
 
 | Stage | Action |
 |-------|--------|
 | 1. Allow-list fields | Serialize only fields explicitly tagged for the response shape. Drop any field not in the allow-list. (Defense against accidentally adding a sensitive field to a struct returned by a public handler.) |
 | 2. Redact known-sensitive query params | URL fields in the response body (and logged URLs): drop or hash query params named `token`, `session`, `code`, `key`, `password`, `secret`, `auth`, `pwd`, `api_key`, `apikey`, `access_token`, `refresh_token`. Match case-insensitive. |
 | 3. Strip internal IPs / paths | Regex-detect `10\.|172\.(1[6-9]\|2[0-9]\|3[01])\.|192\.168\.|127\.|169\.254\.` and filesystem paths in any string field; replace with `[redacted]`. |
-| 4. Truncate | Strings to 256 chars (URLs), 200 chars (messages, samples), 2KB (stacks). Long fields are a leakage and DOS risk. |
+| 4. Truncate | Strings to 256 chars (URLs), 200 chars (messages, samples), 2KB (stacks); the one exception is a protocol redirect URL the server itself builds (the SAML `redirect_url`), returned whole and not query-redacted. Long fields are a leakage and DOS risk. |
 | 5. Strip dev-only fields | In production mode, drop fields tagged as dev-only (e.g., `_debug`, `_internal_id`) via `#[serde(skip_serializing_if = "Option::is_none")]` combined with a production guard. Dev mode keeps them for troubleshooting. |
 | 6. Constant-time finalize | For auth-sensitive paths (login, password reset, token validation), pad response time to the 100 ms floor of "Response-time floor" so success/fail timing doesn't differ. |
 
@@ -18736,7 +18738,7 @@ Server-Timing: db;dur=12.4, render;dur=3.1, total;dur=18.7
 
 ## Third-Party Services
 
-**A third-party service is allowed when the application's purpose needs it, and only then.** A location app may show a map from OpenStreetMap; a paste service, a search page or an API reference may not, whatever is convenient. The purpose is the test, and it is decided in IDEA.md, never by the AI while coding.
+**A third-party service is allowed when the application's purpose needs it, and only then.** A location app may show a map from OpenStreetMap; a paste service, a search page or an API reference may not, whatever is convenient. The purpose is the test, and it is decided in IDEA.md, never by the AI while coding. The services this specification itself prescribes (Let's Encrypt, the GeoIP and blocklist downloads, the CVE data of the `cve_update` task, the release metadata of the update check) are part of the template, not project additions: their sources, data and failure behaviour are defined in their own sections, they send no user data, and IDEA.md lists one only when the project changes it. The rules below apply to services a project adds.
 
 | Rule | Detail |
 |------|--------|
@@ -19349,6 +19351,7 @@ Redirect to         │                    │
 |------|------|---------|
 | `robots.txt` | `/robots.txt` | Search engine crawling rules |
 | `security.txt` | `/.well-known/security.txt` | Security vulnerability reporting (RFC 9116) |
+| `llms.txt` | `/.well-known/llms.txt` | What the site offers to language models |
 
 ### Additional Well-Known Paths
 
@@ -21014,7 +21017,7 @@ When GDPR/CCPA (right to erasure) conflicts with HIPAA/SOC2 (retention requireme
 | `/api/{api_version}/server/{admin_path}/compliance/standards` | GET | All supported standards and enabled states |
 | `/api/{api_version}/server/{admin_path}/compliance/standards` | PATCH | Set one standard state with `{"standard":"gdpr","enabled":true}`; requires server-admin authorization |
 | `/api/{api_version}/server/{admin_path}/compliance/report` | POST | Generate report |
-| `/api/{api_version}/server/{admin_path}/compliance/report/{report_id}` | GET | Get report status or download the completed snapshot |
+| `/api/{api_version}/server/{admin_path}/compliance/report/{report_id}` | GET | Get report status or download the completed snapshot (`202` while generating, `200`, `404`, or `500 REPORT_FAILED` for a failed report) |
 | `/api/{api_version}/server/{admin_path}/compliance/audit` | GET | Compliance audit log |
 
 ### Data Request Lifecycle and Subject Inventory
@@ -21133,7 +21136,7 @@ security:
 | **Unusual Access Pattern** | Access from new country + sensitive action | Medium | Require 2FA, alert user |
 | **Mass Data Export** | Export requests > threshold in timeframe | High | Queue for review, alert admin |
 | **Privilege Escalation** | Unauthorized admin action attempt | Critical | Block session, alert admin |
-| **API Abuse** | Requests with one valid token exceed 10x that token's endpoint-class limit within 60 seconds, counting rejected requests | Medium | Throttle that token ("API-abuse throttle"), alert admin; never block the shared IP |
+| **API Abuse** | Requests with one valid token exceed 10x that token's endpoint-class limit within 60 seconds across all source IPs, counting rejected requests | Medium | Throttle that token ("API-abuse throttle"), alert admin; never block the shared IP |
 | **Session Anomaly** | Same session from multiple IPs/locations | High | Invalidate session, alert user |
 | **Database Anomaly** | The active database driver's scheduled integrity/foreign-key check fails, or a required database invariant fails during a transaction | Critical | Reject the affected write and enter maintenance for the affected database; do not classify SQL-looking parameter values as query anomalies; alert the admin |
 | **File Access Anomaly** | Access to backup/export files without request | Critical | Block, alert admin |
@@ -21177,7 +21180,7 @@ Breach detection is **always enabled** and its thresholds are fixed values (the 
 
 ### IP Block Management
 
-**History retention:** configure `security.ip_block.history_retention_days` (default `90`, valid range `1`–`3650`) in the merged configuration (`server.yml` or a `server.d/` drop-in). The daily `security_cleanup` task removes released or expired history older than this many days and never removes active or permanent blocks. The `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/expired` action immediately removes only unreleased temporary blocks whose non-null `expires_at` is at or before the current UTC time; manually released history remains until normal history retention removes it.
+**History retention:** configure `security.ip_block.history_retention_days` (default `90`, valid range `1`–`3650`) in the merged configuration (`server.yml` or a `server.d/` drop-in). The daily `security_cleanup` task removes released or expired history older than this many days and never removes active or permanent blocks. The `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/expired` action immediately removes only unreleased temporary blocks (extended ones included, judged by their extended time) whose non-null `expires_at` is at or before the current UTC time; manually released history remains until normal history retention removes it.
 
 **Block Types:**
 
@@ -21410,7 +21413,7 @@ Use for admin IPs, monitoring, CI/CD, load balancers, and reverse proxies.
 | Layer | Bypassed | Why |
 |-------|----------|-----|
 | IP blocklists | Yes | Trusted source, don't block |
-| Rate limiting | Yes | Monitoring/CI may send many requests |
+| Rate limiting | Yes | Monitoring/CI may send many requests (the API-abuse token counter and throttle included) |
 | GeoIP country blocking | Yes | Admin may be in a blocked country |
 | Auto IP blocking (brute force) | Yes | Never auto-block trusted IPs |
 | Account lockout | Yes | Prevent lockout from trusted IPs |
@@ -21775,7 +21778,7 @@ CREATE TABLE IF NOT EXISTS compliance_reports (
 
 `POST .../compliance/report` inserts a `queued` row and answers `202`. One worker per process claims a row with `UPDATE ... SET state = 'running', started_at = {now} WHERE id = ? AND state = 'queued'` (one affected row means this worker owns it), evaluates, then writes `snapshot`, `sha256`, `ready_at`, `expires_at` and `state = 'ready'` in one `UPDATE`; a failure sets `failed` with an `error` code. At every start a `running` row older than 10 minutes returns to `queued`, so a crash never strands a report. `GET .../compliance/report/{report_id}` answers `202` for `queued` or `running`, `200` with the snapshot for `ready`, `500 REPORT_FAILED` for `failed` and `404` when unknown or expired.
 
-**Snapshot schema (the body of the `200` answer and the `snapshot` column; the OpenAPI model is `ComplianceReport`).** `id` is the `report_id`; `generated_at` is an RFC 3339 UTC time; `standards` is the array of standard codes the report covers (the requested one, or every enabled standard, in the order of the compliance table); `scores` is an OBJECT keyed by standard code, never an array, whose value is `{ "score", "pass", "partial", "fail", "not_assessed" }` (`score` is an integer 0 to 100 or `null` as the score rule says, and the four counts are integers; a standard that is requested but disabled has `score` `null` and four zeros); `findings` is an array ordered by severity (`high` before `medium`), then control ID, one entry per `partial` or `fail` control and none for a disabled standard. A finding is exactly `{ "control_id", "standard", "requirement", "status", "severity", "evidence_source", "evidence", "remediation" }`: `control_id` is the stable ID (`standard/` plus the normalized label), `standard` is the code that keys `scores`, `requirement` is the requirement label, `status` is `partial` or `fail`, `severity` is `medium` for `partial` and `high` for `fail`, and `evidence_source`, `evidence` and `remediation` are the strings the control evaluation defines. `operator` and `not_assessed` controls have no finding. The dashboard reads the same document.
+**Snapshot schema (the body of the `200` answer and the `snapshot` column; the OpenAPI model is `ComplianceReport`).** `id` is the `report_id`; `generated_at` is an RFC 3339 UTC time; the object also holds `controls` (below); `standards` is the array of standard codes the report covers (the requested one, or every enabled standard, in the order of the compliance table); `scores` is an OBJECT keyed by standard code, never an array, whose value is `{ "score", "pass", "partial", "fail", "not_assessed" }` (`score` is an integer 0 to 100 or `null` as the score rule says, and the four counts are integers; a standard that is requested but disabled has `score` `null` and four zeros); `findings` is an array ordered by severity (`high` before `medium`), then control ID, one entry per `partial` or `fail` control and none for a disabled standard. A finding is exactly `{ "control_id", "standard", "requirement", "status", "severity", "evidence_source", "evidence", "remediation" }`: `control_id` is the stable ID (`standard/` plus the normalized label), `standard` is the code that keys `scores`, `requirement` is the requirement label, `status` is `partial` or `fail`, `severity` is `medium` for `partial` and `high` for `fail`, and `evidence_source`, `evidence` and `remediation` are the strings the control evaluation defines. `operator` and `not_assessed` controls have no finding. `controls` is an array of `{ "control_id", "standard", "status" }` for every assessed control, ordered by control ID, so the per-control statuses the dashboard shows come from the same document.
 
 
 **Admin UI: Breach Management**
@@ -23328,7 +23331,7 @@ The same consent categories are also editable inline on `/server/preferences` as
 | **Third Parties** | Add/edit/remove services (name, purpose, policy URL) |
 | **Preview** | Live preview of privacy page (toggle to see sold/not-sold versions) |
 
-When any configured consent string is empty, use localized keys `privacy.consent.message`, `privacy.consent.policy_label`, `privacy.consent.accept`, `privacy.consent.decline`, and `privacy.consent.preferences`. PART 31 must include all five keys in every shipped locale; English is complete and is the fallback.
+When any configured consent string is empty, use localized keys `cookie_consent.message`, `privacy.title` (the policy link label), `cookie_consent.accept`, `cookie_consent.decline`, and `cookie_consent.manage_preferences`. PART 31 must include all five keys in every shipped locale; English is complete and is the fallback.
 
 ### Implementation
 
@@ -23951,7 +23954,7 @@ pub struct StatsInfo {
 
 **Follows standard content negotiation (PART 14). The frontend routes (`/server/healthz`, `/healthz`) use the frontend rules, `/api/{api_version}/server/healthz` uses the API rules, and all three render from one shared health result: browsers get HTML, curl/wget and `Accept: text/plain` get formatted text, and `Accept: application/json` gets JSON (the API default).**
 
-**Optional root alias:** if `healthz.root.enabled: true`, `/healthz` MUST serve these exact same responses by mounting the same handler as `/server/healthz`. No redirect, no forked logic, no separate formatter path.
+**Optional root alias:** if `healthz.root.enabled: true`, `/healthz` MUST serve these exact same responses by mounting the same handler as `/server/healthz`. No redirect, no forked logic, no separate formatter path. "Exact same" means the same content, status and headers; a link the page makes to itself (the `Refresh` link) points at the path that was requested, so `/healthz` refreshes to `/healthz`.
 
 #### HTML (browsers)
 
@@ -24194,7 +24197,7 @@ pub struct StatsInfo {
 
 **Refresh contract (accessible, and the one definition of the countdown).** WCAG 2.2.1 and 2.2.2 fail a timed refresh the visitor cannot stop, so the page NEVER uses `<meta http-equiv="refresh">`.
 - **Always (no JavaScript):** a plain `Refresh` link to the same URL, beside the `Last checked` line. That is the working baseline.
-- **With JavaScript (an `app.js` enhancement, never required; the one page-specific feature that lives in `app.js`, and the one timed refresh that is allowed):** the page refreshes in place every 30 seconds and shows the `p.auto-refresh` line (`Auto-refreshing in {n}s`) with a `Pause` button (`aria-pressed`, label switching to `Resume`); a paused or reduced-motion visitor (`prefers-reduced-motion: reduce`) starts paused, and the countdown text is not a live region (it is not announced every second).
+- **With JavaScript (an `app.js` enhancement, never required; the one page-specific feature that lives in `app.js`, and, with the Logs page auto-refresh of PART 17, the only timed refresh allowed):** the page refreshes in place every 30 seconds and shows the `p.auto-refresh` line (`Auto-refreshing in {n}s`) with a `Pause` button (`aria-pressed`, label switching to `Resume`); a paused or reduced-motion visitor (`prefers-reduced-motion: reduce`) starts paused, and the countdown text is not a live region (it is not announced every second).
 - **Without JavaScript** the `p.auto-refresh` line is not rendered, so the conformance assertion for the line applies only to the JavaScript run of the test.
 
 #### JSON (Accept: application/json)
@@ -24735,7 +24738,7 @@ Plain text, no color. The first line is always `{binary_name} {project_version} 
 
 ### Mandatory Route Rules
 
-**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`, and the one other exception is a WebSocket route (a `GET` whose contract is the upgrade handshake, named "WebSocket upgrade" in its row): a handshake cannot be answered without upgrading, so `HEAD` on it answers `405` with `Allow: GET`, and its row stays a plain `GET` row. Route tests expand each `GET` row to `HEAD` (skipping WebSocket rows) and verify matching status/metadata, an empty body, and no state change. `GET` changes state in exactly three cases and nowhere else: (1) a compatibility route whose target documents a state-changing `GET` ("What a Compatibility Layer Is"), which changes product state; (2) the preference import `GET /server/preferences/sync/import` and its API mirror, which apply the imported preferences and write the preference cookies; (3) a `?lang=` link, which writes the language cookie when the Preferences consent category is accepted. Cases 2 and 3 change the visitor's own preference cookies and never product state. `HEAD` on any of them still changes nothing: it authenticates and answers the status and headers the `GET` would, without performing the action.
+**GET and HEAD (RFC 9110):** Every route that accepts `GET` also accepts `HEAD` implicitly; route tables need not duplicate the `GET` row. `HEAD` uses the same route resolution, authentication, redirect, status and representation headers as `GET`, but sends no response body. It must not create or mutate product state, issue/rotate/reveal tokens, set or refresh cookies, or trigger build-stamp/cache-purge behavior. Request logging and security rate accounting may still apply. Add `HEAD` to `Allow` and CORS method lists wherever `GET` is allowed. Only a route that does not accept `GET` may reject `HEAD` with `405`, and the one other exception is a WebSocket route (a `GET` whose contract is the upgrade handshake, named "WebSocket upgrade" in its row): a handshake cannot be answered without upgrading, so `HEAD` on it answers `405` with `Allow: GET`, and its row stays a plain `GET` row. Route tests expand each `GET` row to `HEAD` (skipping WebSocket rows) and verify matching status/metadata, an empty body, and no state change. `GET` changes state only in these cases and nowhere else: (1) a compatibility route whose target documents a state-changing `GET` ("What a Compatibility Layer Is"), which changes product state; (2) the preference import `GET /server/preferences/sync/import` and its API mirror, which apply the imported preferences and write the preference cookies; (3) a `?lang=` link, which writes the language cookie when the Preferences consent category is accepted; (4) request protection: issuing or refreshing the CSRF cookie on a frontend page, issuing a CAPTCHA challenge (a form page or its API descriptor), and consuming a one-use delivery cookie on the page it was set for; (5) a protocol callback whose specification requires `GET` (OIDC sign-in and logout callbacks, SAML single logout), which creates or ends a session. Cases 2 and 3 change the visitor's own preference cookies and cases 4 and 5 protection and session state; none of cases 2-5 changes anything else. `HEAD` on any of them still changes nothing: it authenticates and answers the status and headers the `GET` would, without performing the action, issuing a challenge, setting or clearing a cookie, or consuming anything.
 
 | Rule | Requirement | Wrong | Correct |
 |------|-------------|-------|---------|
@@ -29338,7 +29341,7 @@ The `.btn-sm`, `.btn-lg`, `.btn-xl` sizes, the busy state and the print and forc
 - Theme cycling and language choice: a form POST sets the cookie and the server renders the class. JavaScript never writes the cookie or `localStorage` and never reads `matchMedia`; its only part is the optional in-place enhancement of that same POST, which also recomputes the next mode from the live class (the "Theme switch without a reload" row).
 - Loading translations: strings reach the page rendered, or as `data-*` attributes of the element that needs them.
 - Building markup with `innerHTML`, template literals or string concatenation: render on the server, or clone a `<template>` element and set `textContent`.
-- Client-side routing, polling a page that the server can render, and `localStorage` as the source of truth for anything the server already knows are prohibited. A declared feature that updates live (for example, chat or a job log) uses server pushes over EventSource or its documented WebSocket and falls back to the server-rendered page with a manual refresh action; it never uses `<meta http-equiv="refresh">`. The `/server/healthz` page is the sole timed page-refresh exception: its accessible, pausable 30-second refresh is defined by PART 15 → "Refresh contract", and without JavaScript it exposes the manual `Refresh` link. The service-worker update check is the other allowed timer; it revalidates `/sw.js` and does not fetch or render page data.
+- Client-side routing, polling a page that the server can render, and `localStorage` as the source of truth for anything the server already knows are prohibited. A declared feature that updates live (for example, chat or a job log) uses server pushes over EventSource or its documented WebSocket and falls back to the server-rendered page with a manual refresh action; it never uses `<meta http-equiv="refresh">`. Only two pages refresh on a timer: the Logs page while its auto-refresh link is on (PART 17; a meta refresh the same link stops) and `/server/healthz`, where its accessible, pausable 30-second refresh is defined by PART 15 → "Refresh contract", and without JavaScript it exposes the manual `Refresh` link. The service-worker update check is the other allowed timer; it revalidates `/sw.js` and does not fetch or render page data.
 - Form validation that HTML does (`required`, `pattern`, `min`, `max`, `type`, `:user-invalid`), accordions (`<details name>`), tabs (`:target`), tooltips and menus (`popover`, `:focus-within`), sticky and scroll effects (`position: sticky`, `scroll-snap`), counters (`counter-reset`), smooth scrolling, dark mode (`prefers-color-scheme`, `light-dark()`), parent styling from a child state (`:has()`).
 
 **Budget.** The shared features above total at most 600 lines; the whole `app.js` is at most 1,500 non-blank, non-comment lines. The lint counts them and fails above that. Each scoped file has its own budget of at most 300 non-blank, non-comment lines ("Scoped JavaScript files"). Over a budget means a feature on the "Never" list is in the file: move it, do not raise the number. The "Never in JavaScript" list applies to every JavaScript file of the project, scoped files included.
@@ -29584,7 +29587,7 @@ The layout tests of "Page Layouts by Size, Forms and Filters" also assert, at ev
 | `public.css` | `pages` | Placement and spacing of public page content only; shared header and footer component styles live in `components.css` | Third, on public pages |
 | `admin.css` | `pages` | The same for the admin panel (only where the admin panel exists) | Third, on admin pages instead of `public.css` |
 
-No other stylesheet is written by hand: a project never adds a file per page. The server also GENERATES stylesheets from its configuration and the tokens, each served as `/static/css/{name}.css` with an `ETag` from its inputs and never stored in the repository: `runtime.css` (layer `tokens`, linked right after `common.css` on every page and ALWAYS generated: it carries the toast durations `--toast-duration` and `--toast-duration-warning` rendered from `notify.webui`, plus the accent variables when a valid `web.ui.accent` is set, "Accent") and, only where the Swagger and GraphQL pages exist, `swagger-theme.css` and `graphql-theme.css` (built by `src/swagger/theme.go` and `src/graphql/theme.go` from the same tokens and linked only on those pages). The HTML links the files in this order and the service worker precaches the hand-written files (`PRECACHE_ASSETS`); the generated stylesheets are never precached because their content follows the configuration: they are fetched network-first and cached at runtime under their `?v=` stamp (for `runtime.css` the stamp includes the configuration hash); the layer order, not the file order, decides the cascade.
+No other stylesheet is written by hand: a project never adds a file per page. The server also GENERATES stylesheets from its configuration and the tokens, each served as `/static/css/{name}.css` with an `ETag` from its inputs and never stored in the repository: `runtime.css` (layer `tokens`, linked right after `common.css` on every page and ALWAYS generated: it carries the toast durations `--toast-duration` and `--toast-duration-warning` rendered from `notify.webui`, plus the accent variables when a valid `web.ui.accent` is set, "Accent") and, only where the Swagger and GraphQL pages exist, `swagger-theme.css` and `graphql-theme.css` (built by `src/swagger/theme.rs` and `src/graphql/theme.rs` from the same tokens and linked only on those pages). The HTML links the files in this order and the service worker precaches the hand-written files (`PRECACHE_ASSETS`); the generated stylesheets are never precached because their content follows the configuration: they are fetched network-first and cached at runtime under their `?v=` stamp (for `runtime.css` the stamp includes the configuration hash); the layer order, not the file order, decides the cascade.
 
 ### Additional tokens
 
@@ -31680,7 +31683,7 @@ self.addEventListener('message', event => {
 
 ### Install Action (the Help page only)
 
-**Browsers already offer installation (the address-bar icon, the browser menu, Share → Add to Home Screen), so the site never advertises it.** No page, header, navigation, footer, banner, toast or dialog carries install wording or an install control (no "Install app" link or button, no install dialog, no iOS instructions modal, no install prompt shown on load). The ONE exception is a dedicated section of `/server/help`:
+**Browsers already offer installation (the address-bar icon, the browser menu, Share → Add to Home Screen), so the site never advertises it.** No page, header, navigation, footer, banner, toast or dialog carries install wording or an install control (no "Install app" link or button, no install dialog, no iOS instructions modal, no install prompt shown on load). "Install wording" means text or a control that offers to install this web app on a device; other uses of the word (an installation secret, an "update installed" notice) are not covered. The ONE exception is a dedicated section of `/server/help`:
 
 ```html
 <section class="section-card install-card" id="install" aria-labelledby="install-heading">
@@ -33089,7 +33092,7 @@ See **JavaScript Rules** section below for `app.js` structure.
 <label for="nav-toggle" class="nav-toggle">☰</label>
 <div class="nav-panel" id="nav-panel">
   <a href="/">Home</a>
-  <a href="/server/login">Login</a>
+  <a href="/server/auth/login">Login</a>
 </div>
 
 <!-- The CSS lives in static/css/components.css, never in a <style> block, and selects by class, never by ID:
@@ -35614,7 +35617,7 @@ When an admin edits `branding.content.footer` (or any other page content), show:
 | `{project_version}` | Application version |
 | `{build_datetime}` | Build date/time (`%B %d, %Y at %H:%M:%S %Z`) |
 | `{onion_address}` | Public Tor `.onion` address (present only when Tor is enabled and running, an address is published, and `tor.expose` is `true`; empty otherwise) |
-| `{i2p_address}` | I2P `.b32.i2p` address (only when I2P is enabled, running, and an address is published; empty otherwise) |
+| `{i2p_address}` | I2P `.b32.i2p` address (only when I2P is enabled, running, `i2p.expose` is `true` and an address is published; empty otherwise) |
 
 ### Default Application Footer (Always Shown)
 
@@ -36287,7 +36290,7 @@ The creating `POST` inserts the row and sets the cookie `{project_name}_delivery
 
 **Polish standard (what "uniform and professional" means, all measurable):** spacing only from the `--space-*` tokens and corners from the `--radius-*` tokens; one type scale; prose lines at most `70ch`; the same card padding, border and radius everywhere; destructive actions visually separate from safe ones and always behind a confirmation popover; sentence-case labels without trailing punctuation; the same word for the same thing on every page ("token", "revoke", "sync"); no layout shift on load; visible focus rings; contrast from the token pairs only; phone, tablet and desktop layouts defined per page type (one column on phones, content never wider than its container modifier).
 
-**Page conformance test (required, runs in CI).** For every registered page (see below) and every error page the test renders the HTML and asserts: exactly one `<main>` and one `<h1>`; the skip links come first; no inline `style` attribute, no `<style>` element, no executable `<script>` body (the one exception is the `<script type="application/ld+json">` structured-data block, which is data and is never executed), and no `on*` attribute; every `<img>` has `alt`; every form control has a label; every `POST` form carries `csrf_token`, except the setup-token entry form `POST /server/{admin_path}/setup`, which carries the token the operator typed instead; every `<table>` has a `<thead>` and sits in `.table-wrapper`; every internal link resolves; the header contains only the elements allowed by "Header and Navigation Conformance"; no install wording or install control appears on any page except the `#install` card of `/server/help`; a sub-page of a hub has exactly one breadcrumb link to its hub, a hub has none, and an admin page has the trail of the "Back link" rule. The same test asserts the `<body>` child order of "Body and Page-Chrome Conformance", that every header and drawer name of header rule 9 exists in the markup and has a CSS rule, that every drawer selector matches a rendered element, that no stylesheet selects a bare `header`, `footer`, `nav` or `main` element, and that no page is wider than a 320 px viewport. For a data page it also asserts the three side-column, label and command-block rules of the layout contract at 1024, 1200 and 1440 px. **The test works from the rendered page, never from a description or a screenshot:** it requests every registered page over HTTP (and in a headless browser for layout) and compares what comes back with the HTML example of the template section that defines the page, so a person never has to supply a screenshot for a defect to be found. For `/server/healthz` it asserts the "Health page rendering contract" (no `health.check.unknown` text, every finite key with its `health.check.{key}` and every dynamic kind with its `health.check_kind.{kind}`, no label without its emoji, every status cell with its icon and `status-*` class, the `dl.info-list` statistics, the `Refresh` link and, in the JavaScript run, the `auto-refresh` line with its `Pause` button, and no `<meta http-equiv="refresh">`); for every page it asserts the footer rows of "Default Application Footer" with their exact link labels (`About`, `Privacy`, `Terms`, `Help`, `API`, `Docs` (when a docs URL answers), `Preferences`, the language name), and that an address row's icon link lies on the same line as its address, to its left in a left-to-right language, at 320, 768 and 1280 px.
+**Page conformance test (required, runs in CI).** For every registered page (see below) and every error page the test renders the HTML and asserts: exactly one `<main>` and one `<h1>`; the skip links come first; no inline `style` attribute, no `<style>` element, no executable `<script>` body (the one exception is the `<script type="application/ld+json">` structured-data block, which is data and is never executed), and no `on*` attribute; every `<img>` has `alt`; every form control has a label; every `POST` form carries `csrf_token`, except the setup-token entry form `POST /server/{admin_path}/setup`, which carries the token the operator typed instead; every `<table>` has a `<thead>` and sits in `.table-wrapper`; every internal link resolves; the header contains only the elements allowed by "Header and Navigation Conformance"; no install wording or install control appears on any page except the `#install` card of `/server/help`; a sub-page of a hub has exactly one breadcrumb link to its hub, a hub has none, and an admin page has the trail of the "Back link" rule. The same test asserts the `<body>` child order of "Body and Page-Chrome Conformance", that every header and drawer name of header rule 9 exists in the markup and has a CSS rule, that every drawer selector matches a rendered element, that no stylesheet selects a bare `header`, `footer`, `nav` or `main` element, and that no page is wider than a 320 px viewport. For a data page it also asserts the three side-column, label and command-block rules of the layout contract at 1024, 1200 and 1440 px. **The test works from the rendered page, never from a description or a screenshot:** it requests every registered page over HTTP (and in a headless browser for layout) and compares what comes back with the HTML example of the template section that defines the page, so a person never has to supply a screenshot for a defect to be found. For `/server/healthz` it asserts the "Health page rendering contract" (no `health.check.unknown` text, every finite key with its `health.check.{key}` and every dynamic kind with its `health.check_kind.{kind}`, no label without its emoji, every status cell with its icon and `status-*` class, the `dl.info-list` statistics, the `Refresh` link and, in the JavaScript run, the `auto-refresh` line with its `Pause` button, and no `<meta http-equiv="refresh">`); for every public page it asserts the footer rows of "Default Application Footer" (an admin page asserts the "Default Admin Footer" instead) with their exact link labels (`About`, `Privacy`, `Terms`, `Help`, `API`, `Docs` (when a docs URL answers), `Preferences`, the language name), and that an address row's icon link lies on the same line as its address, to its left in a left-to-right language, at 320, 768 and 1280 px.
 
 ### Preferences and Help Hubs (page registry)
 
@@ -36363,7 +36366,7 @@ These rules tighten "Header Layout" above. A header that breaks one of them is a
 
 ### Body and Page-Chrome Conformance
 
-These rules tighten the document skeleton of the public pages. The admin tree keeps its own chrome ("Page Shell, Hubs and Uniformity") and follows rules 2 to 7 with `admin.css` in place of `public.css`. A page that breaks one of them is a defect, and the page conformance test asserts each.
+These rules tighten the document skeleton of the public pages. The admin tree keeps its own chrome ("Page Shell, Hubs and Uniformity") and follows rules 2 to 5 and 7 with `admin.css` in place of `public.css`; its footer is the "Default Admin Footer", not rule 6. A page that breaks one of them is a defect, and the page conformance test asserts each.
 
 | No. | Rule |
 |-----|------|
@@ -36373,7 +36376,7 @@ These rules tighten the document skeleton of the public pages. The admin tree ke
 | 4 | **Headings and brand:** the brand is a link, never a heading. The first heading is the one `<h1 class="page-title">`; the `<h1>`, the brand text and the first card `<h2>` never repeat the same word or phrase (a home page whose brand, `<h1>` and first card are all "Search" is a defect): the `<h1>` names the page and each `<h2>` names what its card does |
 | 5 | **Skip-link targets** `#main-content` and `#navigation` each exist exactly once on the page they are on; a skip link whose target is missing is a defect |
 | 6 | **Footer:** ONE `.site-footer` with the content of "Default Application Footer (Always Shown)"; the footer is a block of its own, not a `<p>` stack inside a page container, and it carries no install wording (header rule 8) |
-| 7 | **Stylesheets:** `common.css`, `components.css` and `public.css` only (on admin pages `admin.css` replaces `public.css`); a selector that matches no element of any page rendered by the conformance test is dead and is removed; `!important` appears only in the `prefers-reduced-motion` and print blocks |
+| 7 | **Stylesheets:** `common.css`, `components.css` and `public.css` only (on admin pages `admin.css` replaces `public.css`); the Swagger and GraphiQL pages additionally load their generated theme stylesheet and vendored library stylesheet; a selector that matches no element of any page rendered by the conformance test is dead and is removed; `!important` appears only in the `prefers-reduced-motion` and print blocks |
 
 ### Language Selection
 
@@ -38644,7 +38647,7 @@ The page shows the translated message of that code with the same status, and an 
 | `POST /server/{admin_path}/{admin_username}/profile/security/passkey/{id}/delete` | `current_password` | `DELETE /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` |
 | `POST /server/{admin_path}/{admin_username}/profile/security/passkey/setup` | `current_password` (answers `200` with the Passkey Setup page carrying the creation options and `challenge_id` as data for the page script; the browser WebAuthn ceremony that follows needs JavaScript by the nature of WebAuthn, so an admin without JavaScript enrolls TOTP instead) | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/setup` |
 | `POST /server/{admin_path}/{admin_username}/profile/security/passkey/register` | `challenge_id`, `credential` (the JSON of the browser's WebAuthn response), `name`; posted by the page script as a CSRF-protected form after the ceremony; answers `200` with the recovery keys shown once and the acknowledgement form (which posts to `/server/{admin_path}/{admin_username}/profile/security/recovery-keys/ack`) | `POST /api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/register` |
-| `POST /server/{admin_path}/security/blocked-ips/expired/delete` | none (purges only the expired blocks) | `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/expired` |
+| `POST /server/{admin_path}/security/blocked-ips/expired/delete` | `confirm` (purges only the expired blocks) | `DELETE /api/{api_version}/server/{admin_path}/security/blocked-ips/expired` |
 | `POST /server/{admin_path}/users` | `username`, `email`, `role` (default `user`) | `POST /api/{api_version}/server/{admin_path}/users` |
 | `POST /server/{admin_path}/users/roles` | `name`, `permissions` (one checkbox value per permission) | `POST /api/{api_version}/server/{admin_path}/roles` |
 | `POST /server/{admin_path}/users/roles/{id}` | `name`, `permissions` | `PATCH /api/{api_version}/server/{admin_path}/roles/{id}` |
@@ -38785,7 +38788,7 @@ Every `Setting` below is a key of the "Configuration Key Reference" (the full do
 
 | Setting | Control | Default | Restart | Description |
 |---------|---------|---------|---------|-------------|
-| `server.port` | Text | random `64000-64999` saved at the first run (`80` in a container) | ⚠️ Yes | Listen port: one port, `"http,https"`, or `"0:https"` for HTTPS only; the saved value is shown, and `64580` in the examples is only an example |
+| `server.port` | Text | random `64000-64999` saved at the first run (`80` in a container) | ⚠️ Yes | Listen port: any form of PART 5 "Dual Port Support" (one port, `{http},{https}` or `{http}:{https}`, a falsey `{http}` meaning HTTPS only); the saved value is shown, and `64580` in the examples is only an example |
 | `server.mode` | Dropdown | `production` | ⚠️ Yes | `production` / `development` / `debug` (debug is explicit opt-in only) |
 | `server.fqdn` | Text | (auto) | No | Host name detected at first run (informational; `DOMAIN` fixes the public host) |
 | `server.address` | Text | `[::]` | ⚠️ Yes | Listen address (`[::]` dual-stack, `0.0.0.0` IPv4 only) |
@@ -38870,7 +38873,7 @@ Every `Setting` below is a key of the "Configuration Key Reference" (the full do
 
 **Duration controls.** A `Duration` control in these tables is a number input in SECONDS (`<input type="number" min="1" step="1">` with the unit shown in its label and the default shown in a human form, "60 seconds (1 minute)"); the form posts the key with that integer, and the API takes the same integer. The server writes it in the configuration's own type for the key: integer seconds where the key is seconds (every `limit.{class}.window`, range 1 to 86,400), a duration string (`"15m"`) where the key is a duration; a non-integer or out-of-range value answers `422` and the page shows it next to the field.
 
-**Security settings API contract.** The keys of the three tables above (Security, Account Lockout and IP Blocking) are the complete set of the security settings page and of `GET` and `PATCH` /api/{api_version}/server/{admin_path}/security/settings`; no other key is readable or writable there. The rate-limit keys of that table, all six classes, are also served by the dedicated Rate Limiting page and `security/ratelimit` API ("Settings API contracts"): both routes read and write the same `limit.*` keys with the same validation, so a key written through either one is the same key. The other `security.*` keys have their own pages and routes (authentication, tokens, blocklists, breach detection, and the allowlist and blocked IPs at `security/allowlist` and `security/blocked-ips`). The keys are FULL keys (`server.admin_path`, `limit.read.requests`, `security.ip_block.max_duration`, `web.cors`, `web.csp.enabled`, `web.hsts.enabled`, `web.hsts.max_age_seconds`, and `{class}` in `limit.{class}.window` is `read`, `write`, `health`, `strict`, `auth_failures` or `file_upload`); the web form posts every key verbatim and in JSON they nest as in the YAML tree, so a `web.` key nests under a top-level `web` object (`{ "web": { "hsts": { "enabled": false } } }`) and `admin_path` under `server`. `PATCH` takes a partial body such as `{ "limit": { "read": { "requests": 240 } } }` (an omitted key is unchanged, an unknown key answers `400`, an invalid value `422`) and every response uses the standard envelope `{ "ok": true, "data": { ... } }`: `GET` returns `data` with `settings`, the nested object of every key of the three tables, and `PATCH` returns the updated `settings` object.
+**Security settings API contract.** The keys of the three tables above (Security, Account Lockout and IP Blocking) are the complete set of the security settings page and of `GET` and `PATCH` /api/{api_version}/server/{admin_path}/security/settings`; no other key is readable or writable there. The rate-limit keys of that table, all six classes, are also served by the dedicated Rate Limiting page and `security/ratelimit` API ("Settings API contracts"): both routes read and write the same `limit.*` keys with the same validation, so a key written through either one is the same key. The other `security.*` keys have their own pages and routes (authentication, tokens, blocklists, breach detection, and the allowlist and blocked IPs at `security/allowlist` and `security/blocked-ips`). The keys are FULL keys (`server.admin_path`, `limit.read.requests`, `security.ip_block.max_duration`, `web.cors`, `web.csp.enabled`, `web.hsts.enabled`, `web.hsts.max_age_seconds`, and `{class}` in `limit.{class}.window` is `read`, `write`, `health`, `strict`, `auth_failures` or `file_upload`); the web form posts every key verbatim and in JSON they nest as in the YAML tree, so a `web.` key nests under a top-level `web` object (`{ "web": { "hsts": { "enabled": false } } }`) and `admin_path` under `server`. `PATCH` takes a partial body such as `{ "limit": { "read": { "requests": 240 } } }` (an omitted key is unchanged, an unknown key answers `400`, an invalid value `422`) and every response uses the standard envelope `{ "ok": true, "data": { ... } }`: `GET` returns `data` with `settings`, the nested object of every key of the three tables, and `PATCH` returns the updated `settings` object. The Reporting API, report-collection and `Server-Timing` settings of PART 11 are file-configured only (`server.yml`), on neither this page nor this API.
 
 #### SSL/TLS Section (`/server/{admin_path}/ssl`)
 
@@ -39648,7 +39651,7 @@ Setup writes every choice to the file that supplies that key, which on a fresh i
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/{api_version}/server/{admin_path}/settings` | GET | Get server settings: `data` is `{ "settings": { ... }, "restart_required": [ ... ] }`. `settings` is the YAML nesting of the full keys of the General and Process tables of "Server Settings Field Definitions" and of no other key (`server.port` is `settings.server.port`, `server.mode` is `settings.server.mode`); each value has the type of its key in the "Configuration Key Reference" (`port` is the one-port or `"http,https"` string exactly as saved, the toggles are booleans). `restart_required` lists the full keys saved with a value the running process has not yet applied, the same list as `restart_reason` of the health response (empty when there is none) |
+| `/api/{api_version}/server/{admin_path}/settings` | GET | Get server settings: `data` is `{ "settings": { ... }, "restart_required": [ ... ] }`. `settings` is the YAML nesting of the full keys of the General and Process tables of "Server Settings Field Definitions" and of no other key (`server.port` is `settings.server.port`, `server.mode` is `settings.server.mode`); each value has the type of its key in the "Configuration Key Reference" (`port` is the string exactly as saved, in any form of PART 5 "Dual Port Support": one port, or `{http},{https}` / `{http}:{https}`, a falsey `{http}` meaning HTTPS only; the toggles are booleans). `restart_required` lists the full keys saved with a value the running process has not yet applied, the same list as `restart_reason` of the health response (empty when there is none) |
 | `/api/{api_version}/server/{admin_path}/settings` | PATCH | Update server settings: a partial body of the same nesting (`{ "server": { "mode": "debug" } }`); an omitted key is unchanged, an unknown or read-only key (`server.fqdn` is read-only) answers `422 VALIDATION_FAILED` naming it, an invalid value answers `422` naming the key, a body that is not valid JSON answers `400`, and a rejected body changes nothing. A valid write is saved atomically to the configuration and writes the audit event `config.updated` (the changed keys, never a secret). The `200` response is the same `data` as the GET after the change: a key that applies without a restart is live at once, and a changed key of the "What requires restart" list is saved but not yet applied, so it is listed in `restart_required` (the web form shows the restart warning for exactly those keys; the process keeps running with the old value until `POST .../restart` or the next start). The page form is `POST /server/{admin_path}/settings` |
 | `/api/{api_version}/server/{admin_path}/status` | GET | Server status (detailed) |
 | `/api/{api_version}/server/{admin_path}/stats` | GET | Statistics |
@@ -39719,7 +39722,7 @@ In `invite` mode a signed-in user supplies the code as `creation_code` in `POST 
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/reauthenticate/passkey/challenge` | POST | Issue the five-minute, single-use `reauth` WebAuthn assertion challenge for the signed-in admin: the contract and binding of `POST /api/{api_version}/users/reauthenticate/passkey/challenge` ("Identity proof contract": bound to the admin account, the session or token fingerprint, the origin and the RP ID); returns `{ "challenge_id": "…", "public_key": { … } }`, and the profile-token and recovery-keys actions send that `challenge_id` with the assertion; the profile page script requests it through the cookie-authenticated web route above, and the Bearer API route serves scripts and tests |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | PATCH | Rename a passkey: body `{ "name": "…" }`, trimmed, 1–64 characters, no control characters (`422` otherwise); `200` with `{ "id", "name", "created_at", "last_used_at" }`, `404` for an unknown id; audit event `admin.passkey_renamed` (passkey id, old and new name, actor) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/passkey/{id}` | DELETE | Revoke one passkey |
-| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions` | GET | List the signed-in admin's own sessions: `id`, `created_at`, `last_seen_at`, `ip`, `user_agent`, `current` (true for the session making the request) |
+| `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions` | GET | List the signed-in admin's own sessions: `id`, `created_at`, `last_seen_at`, `ip`, `user_agent`, `current` (true for the session making the request; a Bearer-token request has no session, so every item is `false`) |
 | `/api/{api_version}/server/{admin_path}/{admin_username}/profile/security/sessions/{id}` | DELETE | End one of the admin's own sessions (not the current one); audit `admin.session_revoked` with revoked by = the admin |
 | `/server/{admin_path}/{admin_username}/profile/security/sessions/{id}/revoke` | POST | Web form of the row above (CSRF-protected, no fields); `303` back to the security page |
 | `/server/{admin_path}/{admin_username}/profile/security/reauthenticate/passkey/challenge` | POST | Same-origin `fetch` from the profile page script (CSRF header, empty body, authenticated by the `admin_session` cookie, never a Bearer token): issues the challenge through the same service as the API route below, answering its JSON `{ "challenge_id": "…", "public_key": { … } }` |
@@ -42407,7 +42410,7 @@ Execute task
        │   │
        │   ▼
        │   Update: last_run, last_status=success, run_count++
-       │   Record the run in scheduler_history (task log only: no audit event)
+       │   Record the run in scheduler_history (task log only; no audit event unless an operator started the run, audited `scheduler.task_run`)
        │
        └─► Failure
            │
@@ -45203,7 +45206,7 @@ A successful manual `--update check` or `update_check` task upserts the singleto
 - Resolve `{current_binary}` as the absolute installed executable path after resolving symlinks. Before replacement, the elevated updater preserves the current binary as a root/Administrator-owned sibling `{current_binary}.previous` on the same filesystem and atomically writes the root-owned, mode-`0600` `{current_binary}.update-pending.json` record beside it with the previous version, attempted version, and install path. It removes any prior `.previous` only after the prior update was finalized and clears any stale `{new_version}.ready` marker.
 - The staged `{project_name}.new`, its informational digest and the version selector `{project_name}.new.version` remain in untrusted `{data_dir}/update/`. The selector never outlives its update: it is deleted with the other staged files at the swap, on any failure and when a new update is staged (a leftover of a crash is deleted at the next startup step 7b), so a rollback finds none. Startup step 7b opens the staged file without following symlinks, requires a regular file owned by the expected service UID, copies it through the open descriptor into an exclusive root-owned temporary file beside `{current_binary}`, and verifies that protected copy against the release checksum fetched independently over verified HTTPS. The replacement uses only that protected copy; after the atomic swap, delete the staged binary, digest and version selector but retain the pending record and `.previous`.
 - Re-exec the candidate with the internal `{PROJECT_NAME}_UPDATE_ATTEMPT={new_version}` environment marker, set only by the elevated updater for that child. The candidate skips pending-update recovery only for that matching attempt, starts a 60-second watchdog, and after its listeners are bound and local readiness check succeeds writes `{data_dir}/update/{new_version}.ready`. If not ready by the deadline it exits nonzero; the service manager or next manual elevated start then enters recovery. The ready marker is an availability signal only, never authorization or checksum evidence. Do not emit `update_installed` before readiness.
-- On the next elevated startup, startup step 7b checks `{current_binary}.update-pending.json` before applying another staged version. A matching `{new_version}.ready` marker finalizes the update: record `update.installed` with previous/new versions, remove the marker, pending record and `.previous`, then continue startup. If the marker is absent or does not match, stop the service, restore `.previous`, remove the failed candidate and pending state, record `update.rollback_started` and then `update.rolled_back` (or `update.rollback_failed` when the restore itself fails) with `previous_version`, `attempted_version`, `failure_stage`, and `reason`, and send Server Admins the existing `update_failed` notification with both versions and the failure stage/reason. Never include filesystem paths or secrets in the notification.
+- On the next elevated startup, startup step 7b checks `{current_binary}.update-pending.json` before applying another staged version. A matching `{new_version}.ready` marker finalizes the update: record `update.installed` with previous/new versions, remove the marker, pending record and `.previous`, then continue startup. If the marker is absent or does not match, stop the service, restore `.previous`, remove the failed candidate and pending state, record `update.rollback_started` and then `update.rolled_back` (or `update.rollback_failed` when the restore itself fails) with `previous_version`, `attempted_version`, `failure_stage`, and `reason` (when the pending record cannot be parsed: `attempted_version` is the running binary's version, `previous_version` is `unknown`, `failure_stage` is `pending_record` and `reason` is the parse error), and send Server Admins the existing `update_failed` notification with both versions and the failure stage/reason. Never include filesystem paths or secrets in the notification.
 - **Handing the attempt to the candidate (every OS, system or per-user).** The environment marker works only when the updater or startup step 7b executes the candidate itself. A service manager starts a service with its configured environment, so a candidate it starts (a service restart or `--service restart`, including the one of a Unix `--update yes`) receives the attempt as the one-shot `{data_dir}/update/{new_version}.attempt` file plus `attempt` in the pending record, written before the restart and consumed once, as the Windows bullet below describes. A root updater creates that file owned by the service account, exclusively and without following symlinks; on Unix the root phase of step 7b consumes it before the privilege drop, opening the update directory without following symlinks.
 - **Windows handoff of the attempt marker.** The Service Control Manager starts a service with its configured environment, so the elevated updater cannot pass `{PROJECT_NAME}_UPDATE_ATTEMPT` to the restarted service, and the service account cannot write the protected install directory, so the pending record beside the binary stays read-only to it. The marker therefore travels as its own one-shot file in the service-writable update directory: the elevated updater writes `{data_dir}/update/{new_version}.attempt` (owned by the service account, content: the attempted version) before it stops and starts the service through the SCM, and records the same version as `attempt` in `{current_binary}.update-pending.json` (Administrator-owned, unchanged ACL). At startup step 7b the service reads the pending record (read access is enough), and when its `attempt` equals its own version it consumes the marker by renaming `{new_version}.attempt` to `{new_version}.attempt.consumed` (one atomic rename inside its own directory; only the start whose rename succeeds counts) and treats this one start exactly as a start that carried the environment marker (it skips pending-update recovery and runs the 60-second watchdog). A later start that finds only the `.consumed` file and no matching `{new_version}.ready` marker is the failed-attempt case and enters recovery, so the marker works once and cannot be replayed. Finalization and rollback (both elevated) remove the record and both marker files; the service account never gains create or delete rights in the install directory.
 - **Windows recovery (who finalizes or rolls back).** A Windows service runs as its virtual service account and is never elevated, so it never performs step 7b's finalize-or-rollback and never installs automatically (a non-elevated server only notifies). For a Windows SERVICE install the update is always the elevated `--update yes` process, and that process performs the recovery itself (a per-user Windows install has no service and follows "Per-user installs" below, unelevated): after the SCM start it waits up to 90 seconds (the candidate's own 60-second readiness deadline plus a 30-second margin for the service start and the marker write; a candidate that missed its 60 seconds has already exited nonzero) for `{data_dir}/update/{new_version}.ready`; when the marker appears it finalizes (records `update.installed`, removes the record, the markers and `.previous`); when it does not, it stops the service through the SCM, appends `update.rollback_started` to `audit.log`, restores `.previous` as described below and appends `update.rolled_back` (or `update.rollback_failed`), in that order. Only after those events are written does it create `{data_dir}/update/{new_version}.rolled_back` (owned by the service account, mode `0600`; the content is `previous_version`, `attempted_version`, `failure_stage` and `reason`, the fields of the audit event) and ONLY THEN start the service through the SCM. The restarted service is the one consumer of that marker, so the marker must exist before it can start: a marker written after the start can be missed, and the `update_failed` notification would then never be sent. The restarted service sends the `update_failed` notification once from the marker's content and then deletes the file. The service's own step 7b only consumes the attempt marker.
@@ -46760,7 +46763,8 @@ command_args=""
 export HOME="{data_dir}"
 # No command_user: the service starts as root so the binary can bind privileged ports, then drops to
 # {internal_name}:{internal_name} in-process (PART 8). start_pre creates the pid and log directories for that user.
-# OpenRC's own supervisor pid file. It must NOT be the server's own PID file (/var/run/{internal_org}/{internal_name}/{internal_name}.pid): OpenRC would write its supervisor PID there and the server would find it and exit "already running"
+# OpenRC's own supervisor pid file. It must NOT be the server's own PID file (/var/run/{internal_org}/{internal_name}/{internal_name}.pid): OpenRC would write its
+# supervisor PID there and the server would find it and exit "already running"
 pidfile="/var/run/{internal_org}-{internal_name}.pid"
 command_background=true
 output_log="/var/log/{internal_org}/{internal_name}/server.log"
@@ -46963,7 +46967,8 @@ The `run` script ends in `exec`, so the server itself is the supervised process,
 
 name="{internal_name}"
 rcvar="{internal_name}_enable"
-# daemon(8)'s supervisor pid file: NOT the server's own PID file (/var/run/{internal_org}/{internal_name}/{internal_name}.pid), or the server would find the supervisor's PID there and exit "already running"
+# daemon(8)'s supervisor pid file: NOT the server's own PID file (/var/run/{internal_org}/{internal_name}/{internal_name}.pid), or the server would find the supervisor's
+# PID there and exit "already running"
 pidfile="/var/run/{internal_org}-{internal_name}.pid"
 # daemon(8) backgrounds and supervises the foreground server and writes the supervisor pid to ${pidfile}
 command="/usr/sbin/daemon"
@@ -52927,6 +52932,7 @@ test:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_TAG =~ /^(\d{14}|[vV]?\d+\.\d+\.\d+)-beta$/
     - if: $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "binary"
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TARGET == "image"
 
 # =============================================================================
 # RELEASE (GitLab Release)
@@ -53554,7 +53560,7 @@ Create a second pipeline schedule so `docker:build-devel` also runs daily, indep
 
 This schedule, combined with the `docker:build-devel` job's push rule, gives `:devel` the same "eligible code-changing push to main + daily" cadence as GitHub/Gitea's `docker.yml` `build-devel` job.
 
-`SCHEDULE_TARGET` is a schedule variable (Pipeline schedules → Variables) that says what a scheduled pipeline runs: `binary` runs the devel binary jobs (`test`, `build:devel` and the jobs that follow it), `image` runs only the devel image job, and a schedule without it runs neither, so the two schedules never start each other's jobs.
+`SCHEDULE_TARGET` is a schedule variable (Pipeline schedules → Variables) that says what a scheduled pipeline runs: `binary` runs the devel binary jobs (`test`, `build:devel` and the jobs that follow it), `image` runs `test` and then the devel image job (no image is built without the test suite), and a schedule without it runs neither, so the two schedules never start each other's jobs.
 
 ## Variable Mapping
 
@@ -55926,14 +55932,16 @@ docker run --rm \
     # Example for user CRUD (full test suite):
     #   # API - Current user
     #   curl -q -LSsf http://localhost:64580/api/{api_version}/users || fail 'GET current user API'
-    #   curl -q -LSsf -X PATCH -H 'Content-Type: application/json' -d '{\"email\":\"new@test.com\"}' http://localhost:64580/api/{api_version}/users || fail 'UPDATE current user API'
+    #   curl -q -LSsf -X PATCH -H 'Content-Type: application/json' -d '{\"email\":\"new@test.com\"}' http://localhost:64580/api/{api_version}/users || fail \
+    #     'UPDATE current user API'
     #   # API - Public profile (by username)
     #   curl -q -LSsf http://localhost:64580/api/{api_version}/users/testuser || fail 'READ public profile API JSON'
     #   curl -q -LSsf http://localhost:64580/api/{api_version}/users/testuser.txt || fail 'READ public profile API .txt'
     #   # API - Admin routes (by ID)
     #   curl -q -LSsf http://localhost:64580/api/{api_version}/server/{admin_path}/users || fail 'LIST users admin API'
     #   curl -q -LSsf http://localhost:64580/api/{api_version}/server/{admin_path}/moderation/users/1 || fail 'READ user admin API'
-    #   curl -q -LSsf -X DELETE -H 'Content-Type: application/json' -d '{"confirm":true,"username":"testuser","reason":"integration test cleanup"}' http://localhost:64580/api/{api_version}/server/{admin_path}/moderation/users/1 || fail 'DELETE user admin API'
+    #   curl -q -LSsf -X DELETE -H 'Content-Type: application/json' -d '{"confirm":true,"username":"testuser","reason":"integration test cleanup"}' \
+    #     http://localhost:64580/api/{api_version}/server/{admin_path}/moderation/users/1 || fail 'DELETE user admin API'
     #   # Frontend (smart detection - test with text for simplicity)
     #   USERS=\$(curl -q -LSsf http://localhost:64580/users)  # CLI auto-detects text (current user)
     #   USER=\$(curl -q -LSsf http://localhost:64580/testuser)  # CLI auto-detects text (public profile)
@@ -56165,7 +56173,8 @@ wait_for() { local n="$1" i; shift; for i in $(seq 1 "$n"); do "$@" >/dev/null 2
 # A native service listens on the port the server saved in server.yml (a random 64xxx port; 80 is only the container default), so read it there
 CONFIG_FILE="/etc/${INTERNAL_ORG}/${INTERNAL_NAME}/server.yml"
 # server.port is read inside the server: section at ANY indentation; a dual port such as "8090,8443" yields its first number
-port() { awk '/^server:/ {s=1; next} /^[^[:space:]#]/ {s=0} s && /^[[:space:]]+port:/ {v=$2; gsub(/[^0-9,]/, "", v); sub(/,.*/, "", v); print v; exit}' "$CONFIG_FILE" 2>/dev/null; }
+port() { awk '/^server:/ {s=1; next} /^[^[:space:]#]/ {s=0} s && /^[[:space:]]+port:/ {v=$2; gsub(/[^0-9,]/, "", v); sub(/,.*/, "", v); print v; exit}' "$CONFIG_FILE" \
+  2>/dev/null; }
 api() { echo "http://localhost:$(port)/api/{api_version}/server/healthz"; }
 # The health helper asks for JSON: without an Accept header a curl client gets plain text and every jq check below would fail
 healthz() { curl -q -LSsf --max-time 10 -H 'Accept: application/json' "$(api)"; }
@@ -56271,13 +56280,15 @@ echo "=== Project-Specific Endpoint Tests ==="
 
 echo "=== Open API Smoke Test ==="
 # No token needed for the public endpoints; MCP, metrics and token routes are checked separately (a missing token answers 401)
-if curl -q -LSsf -H 'Accept: application/json' http://localhost:$(port)/server/healthz | grep '"status"' >/dev/null; then pass "Health endpoint works"; else fail "Health endpoint"; fi
+if curl -q -LSsf -H 'Accept: application/json' http://localhost:$(port)/server/healthz | grep '"status"' >/dev/null; then pass "Health endpoint works"; else fail \
+  "Health endpoint"; fi
 
 echo "=== Binary Rename Tests ==="
 # Binaries show the ACTUAL name in --help/--version (not hardcoded)
 cp /usr/local/bin/${PROJECT_NAME} /tmp/renamed-server
 chmod +x /tmp/renamed-server
-if /tmp/renamed-server --help 2>&1 | grep 'renamed-server' >/dev/null; then pass "Server binary rename works (--help shows actual name)"; else fail "Server --help does not show renamed binary name"; fi
+if /tmp/renamed-server --help 2>&1 | grep 'renamed-server' >/dev/null; then pass "Server binary rename works (--help shows actual name)"; else fail \
+  "Server --help does not show renamed binary name"; fi
 
 echo "=== Client Tests (if exists) ==="
 if [ -f /usr/local/bin/${PROJECT_NAME}-cli ]; then
@@ -56828,7 +56839,8 @@ fi
 
 echo "✓ Setup token rotated through the root-only TTY command"
 
-# 3. Verify the setup token and complete all six setup steps in order: account, API token, configuration, security, services, complete. The API sequence uses the same required steps as the web wizard; no implicit skip path exists.
+# 3. Verify the setup token and complete all six setup steps in order: account, API token, configuration, security, services, complete. The API sequence uses the same
+# required steps as the web wizard; no implicit skip path exists.
 echo "Verifying the setup token..."
 HTTP_CODE=$(curl -q -LSs -o /dev/null -w "%{http_code}" -X POST \
     -H "Authorization: Bearer $SETUP_TOKEN" \
@@ -57988,7 +58000,8 @@ pymdown-extensions>=10.0
 
 ```bash
 # Docker
-docker run --rm --name "{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" -p 172.17.0.1:64580:80 {PLATFORM_CONTAINER_REGISTRY}/{project_org}/{internal_name}:latest
+docker run --rm --name "{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" -p 172.17.0.1:64580:80 \
+  {PLATFORM_CONTAINER_REGISTRY}/{project_org}/{internal_name}:latest
 
 # Binary
 ./{project_name}-linux-amd64 --config server.yml
@@ -58263,7 +58276,8 @@ make build
 **The project's binary never runs on the host, for a developer or an AI alike: not for the server, not for `--help` or `--version`. Run it in a container, or use Incus or the Phase 2 scripts.**
 
 ```bash
-docker run --rm --name "{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" -v "$PWD/binaries:/app:ro" -v "$PWD/server.yml:/config/server.yml:ro" alpine:latest /app/{project_name} --config /config/server.yml --debug
+docker run --rm --name "{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" -v "$PWD/binaries:/app:ro" -v \
+  "$PWD/server.yml:/config/server.yml:ro" alpine:latest /app/{project_name} --config /config/server.yml --debug
 ```
 
 ## Testing
@@ -59861,7 +59875,7 @@ async fn send_welcome_email(user: &User, lang: &str) -> Result<()> {
 |----------|--------|---------|
 | 1 | `--lang` flag | `--lang es` |
 | 2 | Binary's configuration key | Server: `i18n.default_language: es` in `server.yml`; client: `defaults.lang: es` in `cli.yml`; agent: `lang: es` in `agent.yml` |
-| 3 | `LANG` / `LC_ALL` env var (the system locale) | `LANG=es_ES.UTF-8` |
+| 3 | `LC_ALL`, then `LANG` env var (the system locale) | `LANG=es_ES.UTF-8` |
 | 4 | Default | `en` (English) |
 
 Each binary reads only its own configuration key; config readers map that value to the language used by the shared resolver. Bootstrap help routed before the main flag parser (including command-flag help) does not load configuration: it uses an explicit `--lang` value when available, then `LC_ALL`, then `LANG`, then `en`. It must remain usable when configuration is missing or invalid.
@@ -59878,7 +59892,7 @@ pub fn get_language(flag_lang: Option<&str>) -> String {
             return validate_lang(&cfg.lang);
         }
     }
-    // 3. LANG / LC_ALL env var
+    // 3. LC_ALL, then LANG env var
     if let Ok(lang) = std::env::var("LC_ALL") {
         let base = lang.split('_').next().unwrap_or("");
         if !base.is_empty() {
@@ -64583,7 +64597,7 @@ pub fn is_remote_session() -> bool {
     let ssh_client = std::env::var("SSH_CLIENT").is_ok();
     let ssh_tty = std::env::var("SSH_TTY").is_ok();
     let ssh_connection = std::env::var("SSH_CONNECTION").is_ok();
-    let mosh = std::env::var("MOSH").is_ok();
+    let mosh = std::env::var("MOSH").is_ok() || std::env::var("MOSH_IP").is_ok() || std::env::var("MOSH_KEY").is_ok();
 
     ssh_client || ssh_tty || ssh_connection || mosh
 }
@@ -65497,7 +65511,7 @@ fn resolve_yaml_extension(path: &Path) -> PathBuf {
 | `cache.max_size` | `100MB` | - | - | Cache size cap |
 | `update.auto` | `false` | `--update yes` (one run) | - | `true` installs updates silently in non-interactive runs; there is no `check_interval` key, the client checks once per invocation |
 | `debug` | `false` | `--debug` | `{PROJECT_NAME}_DEBUG` | Debug output |
-| `defaults.lang` | `auto` | `--lang` | - | Output language; `auto` detects it from `LANG` |
+| `defaults.lang` | `auto` | `--lang` | - | Output language; `auto` detects it from `LC_ALL`, then `LANG` |
 | `defaults.{flag}` | per flag | the project flag of that name | - | The default of a project-specific flag (`defaults.public`, `defaults.expire`, `defaults.limit`); a project adds one row per flag |
 
 **Rules for this table:**
@@ -67654,7 +67668,7 @@ register
 | `test` | Test the server connection |
 | `register` | Interactive registration with the server |
 
-**The agent has NO `--token`, `--port` or `--address` flag.** `--token` would put a secret on the command line, and the agent neither serves HTTP nor listens for connections. Only `-h` and `-v` have short forms.
+**The agent has NO `--token`, `--port` or `--address` flag.** `--token` would put a secret on the command line, and the default agent neither serves HTTP nor listens for connections (an agent with declared listeners has the flags of "Agent listeners"). Only `-h` and `-v` have short forms.
 
 ### Agent --help Output
 
@@ -67874,7 +67888,7 @@ pub fn generate_agent_token(scope: AgentScope) -> String {
 
 ### Agent Configuration Key Reference
 
-**This is the single definition of every `agent.yml` key and default. The `agent.yml` example, the environment table, the flag table and every other mention agree with it, and when one differs, this table wins.** As in `cli.yml`, `server.*` names the REMOTE server the agent reports to, and nothing here is read from `server.yml`. Keys follow the same level rule as `server.yml`.
+**This is the single definition of every `agent.yml` key and default. The `agent.yml` example, the environment table, the flag table and every other mention agree with it, and when one differs, this table wins.** The keys of declared listeners ("Agent listeners") and keys IDEA.md declares for this agent are additions, defined where they are declared, never changes to a row here. As in `cli.yml`, `server.*` names the REMOTE server the agent reports to, and nothing here is read from `server.yml`. Keys follow the same level rule as `server.yml`.
 
 | Key | Default | Flag | Environment | Description |
 |-----|---------|------|-------------|-------------|
@@ -67886,7 +67900,7 @@ pub fn generate_agent_token(scope: AgentScope) -> String {
 | `server.retry_delay` | `5s` | - | - | Base of the exponential backoff: the wait before retry n is the delay times 2^(n-1), capped at 30 seconds, with jitter; a `Retry-After` header wins ("Retry scope", PART 9) |
 | `server.reconnect_delay` | `10s` | - | - | Delay before a reconnect attempt |
 | `server.cluster` | `[]` | - | - | Cluster URLs from the health response; written by the agent, never by hand ("Agent Cluster Failover") |
-| `lang` | `auto` | `--lang` | - | Output and API language; `auto` detects it from `LANG` |
+| `lang` | `auto` | `--lang` | - | Output and API language; `auto` detects it from `LC_ALL`, then `LANG` |
 | `auth.token` | `""` | - | `{PROJECT_NAME}_AGENT_TOKEN`, `TOKEN` | Agent token (`adm_`, `usr_` or `org_` with scope `agent`); there is NO `--token` flag, a secret never goes on a command line |
 | `auth.token_file` | `""` | `--token-file` | - | File holding the token; `-` reads one line from standard input |
 | `auth.org` | `""` | `--org` | `{PROJECT_NAME}_AGENT_ORG` | Organization slug; required only with an `org_` token |
@@ -69938,7 +69952,7 @@ auth:
 | Validation | OIDC Back-Channel Logout 1.0: the signature verifies against the provider's JWKS (algorithm from the discovery allow-list, never `none`), `iss` equals the provider issuer, `aud` contains the provider's `client_id`, `iat` is within `clock_skew` and not in the future, `exp` (when present) has not passed, `events` contains the key `http://schemas.openid.net/event/backchannel-logout`, at least one of `sid` or `sub` is present, and `nonce` is absent |
 | Replay | A `jti` is accepted once per provider: it is remembered (step 4 of "Order and failure") for 10 minutes in the cache (`cache` keyspace `oidc:bcl:{provider}`; with `cache.type: none`, which only a single instance may use, in the memory of the one process, because a restart that forgets it is harmless: the effect below is idempotent) and a repeat answers `400` |
 | Effect | Every `admin_sessions` and `user_sessions` row with `source = oidc:{provider}` whose `idp_sid` equals the token `sid` (when present) or whose `idp_sub` equals the token `sub` (when no `sid`) is deleted. A token that matches no session still succeeds. Only sessions are ended: a login token that the API-mode exchange issued (`login-{8 hex}`, 24 hours, "API login") is an ordinary token that its owner or an administrator revokes and that otherwise lives until its expiry, so a native client treats `401` as the end of its login. The browser callback sets a session cookie, and the callback of a login that began with a `request_id` stores its result for the exchange instead of setting one |
-| Order and failure | The receiver runs these steps in this order, and the IdP's retry of a failed delivery is what makes a failure converge: (1) read the ids of the matching sessions and count them (N); (2) append the audit event with N and the `token_id` to `audit.log`: when the append fails nothing has been changed, the `jti` is not remembered and the answer is `503` (Failure row), so the retry starts again at step 1; (3) delete those sessions (a deletion that fails answers the same `503` and the retry repeats the steps); (4) remember the `jti`: a failed cache write is logged at WARN and never changes the answer, because `iat` must be within `clock_skew`, which bounds a replay; (5) answer `200`. The count is never held in the cache or in memory between requests. The event is written before the deletion, so a repeat can duplicate it but never leave it missing; a retry that finds the sessions already deleted (a crash fell between steps 3 and 5) records a second event with `revoked` 0 and the same `token_id`, which is read together with the first |
+| Order and failure | The receiver runs these steps in this order, and the IdP's retry of a failed delivery is what makes a failure converge: (1) read the ids of the matching sessions and count them (N); (2) append the audit event with N and the `token_id` to `audit.log`: when the append fails nothing has been changed, the `jti` is not remembered and the answer is `503` (Failure row), so the retry starts again at step 1; (3) delete those sessions by the same predicate as step 1, not by the ids read there, so this is not a read-then-write flow and no transaction spans the file append (a deletion that fails answers the same `503` and the retry repeats the steps); (4) remember the `jti`: a failed cache write is logged at WARN and never changes the answer, because `iat` must be within `clock_skew`, which bounds a replay; (5) answer `200`. The count is never held in the cache or in memory between requests. The event is written before the deletion, so a repeat can duplicate it but never leave it missing; a retry that finds the sessions already deleted (a crash fell between steps 3 and 5) records a second event with `revoked` 0 and the same `token_id`, which is read together with the first |
 | Success | `200` with an empty body, `Cache-Control: no-store` |
 | Failure | `400` with `Cache-Control: no-store` and the body `{ "error": "invalid_request", "error_description": "…" }` (the OIDC error shape, not the project envelope; the description never echoes the token) for any failed check above; `404` for a provider that does not exist or has the receiver off; `503` with `Retry-After: 30`, `Cache-Control: no-store` and the OIDC error body with `error` `temporarily_unavailable` when step 2 or 3 of "Order and failure" fails |
 | Audit | `oidc.backchannel_logout` with the provider, the number of sessions revoked, the masked `sub` and `token_id` (the first 16 hex characters of the SHA-256 of the `jti`, never the `jti` itself); a rejected token is logged at WARN with the reason, never the token |
@@ -71141,7 +71155,7 @@ curl -q -LSsf https://api.example.com/api/autodiscover
 | Web action | Form fields | Paired API route |
 |-----|-----|-----|
 | `POST /users/tokens` | `name`, `scope` (`global`, `read-write` or `read`; `agent` only through "Create agent"), `expires_in` (`never`, `7d`, `1m`, `6m`, `1y` or `custom`) and, for `custom`, `expires_at` (the API takes an RFC 3339 UTC timestamp; the form's date field `YYYY-MM-DD` is read as the end of that day, 23:59:59 UTC; the value must be in the future, and one beyond the applicable maximum, `security.tokens.max_expiry` when it is set, answers `422 VALIDATION_FAILED` and is never silently capped) | `POST /api/{api_version}/users/tokens`; answers `200` with the page that shows the new value ONCE (never in a URL, so no redirect) |
-| `POST /users/tokens/{token_id}/rotate` | none (CSRF only; the token's owner) | `POST /api/{api_version}/users/tokens/{token_id}/rotate`; answers `200` with the page that shows the new value ONCE |
+| `POST /users/tokens/{token_id}/rotate` | none (CSRF only; the token's owner) | `POST /api/{api_version}/users/tokens/{token_id}/rotate`; answers `303` to `/users/tokens`, which shows the new value ONCE through the one-use delivery cookie (`Cache-Control: no-store`) |
 | `POST /users/tokens/{token_id}/delete` | none (CSRF only; the token's owner) | `DELETE /api/{api_version}/users/tokens/{token_id}`; `303` back to `/users/tokens` |
 
 ### Orgs (`/orgs/`)
@@ -71451,7 +71465,7 @@ Organizations - only for projects with multi-user collaboration.
 | `/api/{api_version}/users/settings/appearance` | GET | Get the appearance settings |
 | `/api/{api_version}/users/settings/appearance` | PATCH | Update the appearance settings: a partial object of the Appearance Settings keys |
 | `/api/{api_version}/users/security/password` | POST | Change the signed-in user's password: body `{ "current_password", "new_password" }`; the current password is verified in constant time, and the full password policy and history apply. `confirm_password` is accepted by the web form but is not required in the API body. API routes authenticate with a Bearer `usr_` token, not a `user_session` cookie. On success, one `users.db` transaction stores the new Argon2id hash, appends the history entry, sets `password_changed_at` and deletes every `user_sessions` row for the user; a failed transaction changes nothing. The API token is not a `user_sessions` row and follows its own token lifecycle. `204` on success; audit `user.password_changed` and send the `password_changed` notification after commit |
-| `/api/{api_version}/users/security/sessions` | GET | List the signed-in user's active sessions, never another user's: the standard list envelope (`data` is the array, `pagination` is `{ "page", "limit", "total", "pages" }`, query `page` and `limit` as in "Pagination"), ordered by `last_seen_at` descending. An item is exactly `{ "session_id", "created_at", "last_seen_at", "ip", "user_agent", "source", "current" }`: `last_seen_at` is the `last_active` column of the session row, and `session_id` is the opaque `user_sessions.id` that `DELETE .../sessions/{session_id}` takes (never the cookie value or its hash), the times are RFC 3339 UTC, `source` is `local` or `oidc:{provider}`, `saml:{provider}` or `ldap:{provider}`, and `current` is `true` for the session making the request |
+| `/api/{api_version}/users/security/sessions` | GET | List the signed-in user's active sessions, never another user's: the standard list envelope (`data` is the array, `pagination` is `{ "page", "limit", "total", "pages" }`, query `page` and `limit` as in "Pagination"), ordered by `last_seen_at` descending. An item is exactly `{ "session_id", "created_at", "last_seen_at", "ip", "user_agent", "source", "current" }` (`current` is `true` only for the session cookie making the request; a Bearer-token request has no session, so every item is `false`): `last_seen_at` is the `last_active` column of the session row, and `session_id` is the opaque `user_sessions.id` that `DELETE .../sessions/{session_id}` takes (never the cookie value or its hash), the times are RFC 3339 UTC, `source` is `local` or `oidc:{provider}`, `saml:{provider}` or `ldap:{provider}`, and `current` is `true` for the session making the request |
 | `/api/{api_version}/users/security/sessions/{session_id}` | DELETE | Revoke session |
 | `/api/{api_version}/users/security/2fa` | GET | Get 2FA status |
 | `/api/{api_version}/users/security/2fa/start` | POST | Start TOTP enrollment (body `current_password`; returns secret and QR payload; expires after 15 minutes) |
@@ -72357,7 +72371,7 @@ Generate Token                              │
 
 **NOT RECOMMENDED, supported for automation only** (Docker Compose or Swarm, scripts, CI/CD), where nobody can copy a one-use `node_` token from the admin panel. Prefer the join token flow whenever a person sets up the cluster.
 
-**`CLUSTER_API_KEY` is a GLOBAL cluster key: it never expires, has no use limit and carries full Server Admin authority on every route (the same as the operator token `server.token`), including joining nodes.** Anyone who holds it controls the cluster, so it is treated exactly like `server.token`.
+**`CLUSTER_API_KEY` is a GLOBAL cluster key: it never expires, has no use limit and carries full Server Admin authority on every route (the same as the operator token `server.token`), including joining nodes.** Anyone who holds it controls the cluster, so it is treated exactly like `server.token`: where an operation asks for fresh authentication, a caller authenticated by this key sends the key again, and no password or second factor is asked, because a key has none.
 
 | Rule | Behavior |
 |------|----------|
@@ -72851,7 +72865,7 @@ When using remote database, the same tables are created but with appropriate typ
 
 **Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the table above. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402300799` (`9999-12-31T23:59:59Z`), including round-trips through every schema-declared text timestamp. These tests run with the normal unit-test gate and do not require a database.
 
-The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-31T23:59:59Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
+The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and the driver-test container (as an environment variable) and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-31T23:59:59Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
 
 ## Database Schema
 
@@ -75767,7 +75781,7 @@ make docker
 - [ ] Redirect HTTP to HTTPS option
 
 **PART 16: Web Frontend**
-- [ ] JavaScript is `static/js/app.js` plus declared scoped files only; live-updating features use EventSource or their documented WebSocket instead of polling. The sole timed page-refresh exception is `/server/healthz` under PART 15 → "Refresh contract"; without JavaScript it has a manual `Refresh` link. The service-worker update check only revalidates `/sw.js`.
+- [ ] JavaScript is `static/js/app.js` plus declared scoped files only; live-updating features use EventSource or their documented WebSocket instead of polling. The only timed page refreshes are the Logs page's own auto-refresh (PART 17) and `/server/healthz` under PART 15 → "Refresh contract"; without JavaScript it has a manual `Refresh` link. The service-worker update check only revalidates `/sw.js`.
 - [ ] Labels and tile captions are at least `min(8rem, 100%)` wide and never break inside a word
 - [ ] On Tor and I2P hosts an external clearnet link in an operator body renders as plain text; relative and same-overlay links stay links
 - [ ] Homepage at `/`
