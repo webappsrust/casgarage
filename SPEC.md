@@ -23,3 +23,8 @@ Overrides AI.md PART 12 "Request Limits" for routes that upload or download obje
 - `limit.read_timeout` and `limit.write_timeout` bound the time without transfer progress, not the whole request.
 - Authentication, permissions and quotas are checked before the body is read.
 - Every other route keeps the AI.md limits.
+
+## App reset
+
+app_reset: true
+set_by: specification
