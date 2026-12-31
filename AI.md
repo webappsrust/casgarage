@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612310806
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612310820
 
 **Name**: {project_name}
 
@@ -694,7 +694,7 @@ let primary_ip = "192.168.1.50".parse::<std::net::IpAddr>().unwrap();
 | **Duration** | Connection check: hold the full target for 2 to 3 minutes after the ramp (3 minutes by default), never longer unless the user asks for it. Soak (part of the acceptance run): 2 minutes right after the connection check, under a steady load whose connection count and request rate are written in the report (default: 10% of the connection target, each connection sending one health request per interval); the memory and handle criteria below are measured over it against its own baseline (the Soak phase row). Long soak: 24 hours under the same load, ONLY when the user explicitly asks for it; it is never part of an automatic test, a checklist pass, a CI job or the acceptance run |
 | **Pass: connections** | At the end of the hold at least 99.9% of the target connections are established and received a valid response, at the end of the soak at least 99.9% of the soak share are, and the process did not crash, restart or get killed |
 | **Pass: latency** | The p99 of the health request during the hold is at most twice the p99 measured with 1% of the target open |
-| **Pass: memory and handles** | After the warm-up of each phase (the hold: the ramp and its first 10%; the soak: the closes and its first 10%) resident memory, the open-descriptor count and the goroutine or thread count each stay within 10% of their value at the end of that warm-up, with no steadily rising trend over the rest of the phase |
+| **Pass: memory and handles** | After the warm-up of each phase (the hold: the ramp and its first 10%; the soak: the closes and its first 10%) resident memory, the open-descriptor count and the task or thread count each stay within 10% of their value at the end of that warm-up, with no steadily rising trend over the rest of the phase |
 | **Output** | The run writes its report outside the project tree ("Temporary Directory Structure"), and a failed run names the first criterion that failed |
 
 **Concrete concurrency cap (required, not optional prose):** the "capped task pool" above MUST use `limit.max_active_requests`, distinct from the worker-thread-count example below (thread count sizes the executor; this caps in-flight requests):
@@ -12695,7 +12695,7 @@ PHASE 5: Server startup (actual server start)
 |------|----------|
 | **One event, one line** | Every event is logged exactly once, as a plain-text log line (no icons, colors or box drawing: "Console Output Rules"). A decorated copy of the same event (`✅ GraphQL API enabled`, `⚠️ Failed to start ...`, `📡 For documentation see ...`, `🕐 Ready: ...`) is a second line and is forbidden. The startup banner and `--status` are the only decorated output |
 | **No extra console lines** | Nothing but the banner (step 20) and log lines is written to the console at startup. "Ready", "Documentation" and "feature enabled" announcements are NOT separate lines: the banner carries the URLs, and a feature is logged once at INFO when it starts |
-| **The banner is one write** | The banner is built as ONE string and written with ONE write while holding the lock the logger uses (the process stdout lock, which the logger's console writer takes for every line), so no log line from any goroutine (Tor, I2P, scheduler, file watcher) can land between two banner lines. Work that finishes after step 20 is logged after the banner |
+| **The banner is one write** | The banner is built as ONE string and written with ONE write while holding the lock the logger uses (the process stdout lock, which the logger's console writer takes for every line), so no log line from any task (Tor, I2P, scheduler, file watcher) can land between two banner lines. Work that finishes after step 20 is logged after the banner |
 | **Banner header** | Line 1 of "Responsive Startup Banner" (`{app_name}: {project_version}`) shows the version in every layout except small, the one layout that prints only the name, the first URL and, when this start generated `server.operator_token`, the token value without its label. The first-run state is the line after the banner, never a replacement for the version |
 | **Banner order** | One sequence, in this order: the startup log lines of steps 1–19, then the banner (step 20, one contiguous write), then the step 21 lines (`Listening on {address}:{port}`, `Mode`, `Tor`, `I2P`) and any work that finishes after step 20, then the main loop. Nothing credential- or setup-related comes before the banner: the token line (inside the banner, when this start generated `server.operator_token`) and then the setup URL line (after it, first run only) are part of the same write, and the setup token is never in console output except the TTY-only disclosure |
 | **Disabled is silent** | An optional feature that is not active logs nothing at INFO or above: I2P with `i2p.enabled` false (step 17b; I2P enabled with no provider is a requested feature that cannot start, so it logs the ONE WARN of that step), or a feature the project does not have. A missing Tor binary logs only the one INFO line of step 17 |
@@ -17397,14 +17397,14 @@ SQLite allows ONE writer at a time. Without the rules below, concurrent requests
 | Short transactions | A write transaction holds no network call, email send, file I/O, sleep or user callback. Target under 100 ms; `write` defaults to a 10 s deadline; only schema migrations and the other explicitly documented 5-minute atomic operations call `write_with_timeout(Duration::from_secs(300), f)`, which uses the same writer and retry path. The two operations the specification requires to be ONE atomic transaction, owner privacy deletion and PGP key rotation re-encryption (PART 11), are explicit exceptions to this target and to the batch limit below: each runs as one transaction under a dedicated 5-minute deadline, bounded by the owner's own rows or the stored reports, and keeps its crash-recovery marker inside the same transaction. Schema migrations are another explicit exception and use a 5-minute `write` deadline |
 | Rows are closed first | Rows from a query are fully read and closed before a write in the same flow: collect the ids, close, then write. A cursor held open across a write is a defect |
 | Batches | Cleanup, retention, audit purge and import work in batches of at most 500 rows per transaction, with a short yield between batches (the scheduler tasks of PART 19). `VACUUM` runs only from a maintenance task on the write handle, never inside a transaction and never during a request |
-| Hot counters | Rate-limit counters, request metrics, session `last_used` and other per-request bookkeeping are NOT written per request. They live in memory and one goroutine flushes them every 30 s and on shutdown, in one transaction per database file (a single transaction cannot span `server.db` and `users.db`): a failed flush of one file leaves its counters in memory for the next flush and never blocks or rolls back the other. `last_used` (a token's `last_used_at`, and a session's where the template has sessions) is updated only when the stored value is older than 60 seconds and then reaches the database with the next flush, so a token or session is written at most once a minute |
+| Hot counters | Rate-limit counters, request metrics, session `last_used` and other per-request bookkeeping are NOT written per request. They live in memory and one task flushes them every 30 s and on shutdown, in one transaction per database file (a single transaction cannot span `server.db` and `users.db`): a failed flush of one file leaves its counters in memory for the next flush and never blocks or rolls back the other. `last_used` (a token's `last_used_at`, and a session's where the template has sessions) is updated only when the stored value is older than 60 seconds and then reaches the database with the next flush, so a token or session is written at most once a minute |
 | Retry | `write` makes at most 5 attempts (the first one and 4 retries) on a busy or locked error (`SQLITE_BUSY`, `SQLITE_LOCKED` and their extended codes) with exponential backoff (25 ms base, doubled each time) plus jitter, always inside the context deadline. A callback is never retried after its commit succeeded |
 | One process | Only the server process writes the file. A CLI or `--maintenance` command that runs while the server is up uses the same store helper (same pragmas, same busy timeout, short transactions). A second server instance is refused by the PID check; `--maintenance restore` requires the server to be stopped (the WebUI and API restore run the same flow inside the running server, see "Restore Behavior"). A CLI or `--maintenance` command started as root drops to `{internal_name}:{internal_name}` (after creating any missing directory and repairing ownership as start steps 8b-8d do) BEFORE it opens the database or writes any app file, so no `-wal`, `-shm`, database, backup, key or `secrets.yml` file is ever left owned by root (the ONE exception is the step that replaces the installed binary, `--update yes` and the install step of `--maintenance update`: it stays root because replacing the binary needs it, and it touches only the binary path and its temporary sibling; every other update command, `--update check` and `--update branch` included, drops to the service user like any other command before it writes update state or `server.yml`): such a file makes every write of the server fail with `attempt to write a readonly database` (or a permission error) until the next start repairs it |
 | Location | A local disk only, never NFS, SMB or a FUSE mount. The `-wal` and `-shm` files stay next to the database. In Docker the data volume is a local volume or bind mount |
 | Backups | The SQLite online backup API or `VACUUM INTO` through the write handle, never `cp` of a live file |
 | Shutdown | After in-flight requests drain: `PRAGMA wal_checkpoint(TRUNCATE)`, then close `read pool`, then `write pool` |
 | Observability | A write that waited more than 1 s logs WARN `db.busy` with `wait_ms` and the caller (never SQL parameters). The metrics `db_busy_total` and `db_write_wait_seconds` are exported (PART 21 → "Database Metrics") |
-| Test | A concurrency test runs 20 writer goroutines and 20 reader goroutines for 10 s against a temporary database and asserts zero `database is locked` errors; a failure test makes the callback fail, makes the commit fail and (Rust) drops the write future between BEGIN and COMMIT, and asserts each time that the next write succeeds (the write connection is never left inside a transaction); and a path test opens the database from a `file:///` URL and an absolute path and asserts both reach the same file |
+| Test | A concurrency test runs 20 writer tasks and 20 reader tasks for 10 s against a temporary database and asserts zero `database is locked` errors; a failure test makes the callback fail, makes the commit fail and (Rust) drops the write future between BEGIN and COMMIT, and asserts each time that the next write succeeds (the write connection is never left inside a transaction); and a path test opens the database from a `file:///` URL and an absolute path and asserts both reach the same file |
 
 ```rust
 use futures::future::BoxFuture;
@@ -29609,7 +29609,7 @@ html.theme-light {
 
 ### Functions
 
-Before writing a new function, search for an existing one with the same or similar behavior — in the same package, in `helpers.go`/`helpers.rs`, in existing handlers/validators/middleware — and call or extend it instead of re-implementing the logic. Two near-identical functions that differ only in a hardcoded value are a sign the existing function should take that value as a parameter instead of being copy-pasted.
+Before writing a new function, search for an existing one with the same or similar behavior — in the same package, in `helpers.rs`, in existing handlers/validators/middleware — and call or extend it instead of re-implementing the logic. Two near-identical functions that differ only in a hardcoded value are a sign the existing function should take that value as a parameter instead of being copy-pasted.
 
 ### Variables & Constants
 
@@ -30372,7 +30372,7 @@ document.querySelectorAll(".site-banner .site-banner-dismiss").forEach((form) =>
 </div>
 ```
 
-No JS required — the button is a real form submit whose target is the server-computed next mode (dark → light → auto → dark; see "Theme Cycle Logic"), so repeated clicks keep cycling; it sets the `theme` cookie server-side and redirects back (303 See Other), exactly like the authenticated theme toggle. External JS may preview the theme class instantly but never replaces the submit (progressive enhancement, not a requirement). The footer's `/server/preferences` link (see "Default Application Footer" above) remains — it's an additional path, not the only one.
+No JS required — the button is a real form submit whose target is the server-computed next mode (dark → light → auto → dark), so repeated clicks keep cycling; it sets the `theme` cookie server-side and redirects back (303 See Other), exactly like the authenticated theme toggle. External JS may preview the theme class instantly but never replaces the submit (progressive enhancement, not a requirement). The footer's `/server/preferences` link (see "Default Application Footer" above) remains — it's an additional path, not the only one.
 
 ### Profile Icon
 
@@ -39017,7 +39017,7 @@ The admin panel MUST include a scheduler section with:
 
 **Pending admin and completion.** The admin row written by the `account` step is a pending admin until `complete`: it has no session, cannot sign in, and neither its password nor the generated API token authenticates anything (every route outside setup still treats the instance as not yet set up), so a half-finished setup can never be used as an account. `complete` is ONE transaction: it checks that every required step is `done` and that the generated token is acknowledged (the web `token_ack`; for an API client the disclosure itself is the acknowledgement), then activates the admin row and the token hash, marks setup complete and invalidates the setup token; when any check fails nothing changes and it answers `409 SETUP_STEP_ORDER` naming the pending steps. A restart, a crash or an abandoned wizard loses nothing: the progress is stored data, so the same setup token (or its replacement from `--maintenance setup-token`) resumes at the first pending step with the earlier results intact, and a pending admin never expires or becomes usable on its own.
 
-**Setup web actions (HTML, no JavaScript).** Every row except the first is a form `POST` (CSRF plus the hidden `setup_token`, form-encoded) that calls the same service as the API route of the same name and answers `200` with the next wizard page at the same URL (never a redirect, so no token travels in a URL), except `complete`: once its transaction has committed the setup token is invalid, so it answers `303` to `/server/auth/login` (no token in that URL, no session created). The first row, `POST /server/{admin_path}/setup`, is the explicit token-entry exception: its visible `setup_token` field carries the token the operator typed and it has no CSRF field, because the token is itself the credential and no cookie or hidden value exists yet; a missing or wrong token fails exactly like an invalid Bearer setup token. The `200` page that POST renders is the one non-GET response that issues the CSRF token (cookie and hidden field) for the forms that follow, because the token-entry form carries none and the setup page has no earlier issuing GET; every other CSRF token is issued or refreshed on a frontend GET ("Token construction and lifecycle").
+**Setup web actions (HTML, no JavaScript).** Every row except the first is a form `POST` (CSRF plus the hidden `setup_token`, form-encoded) that calls the same service as the API route of the same name and answers `200` with the next wizard page at the same URL (never a redirect, so no token travels in a URL), except `complete`: once its transaction has committed the setup token is invalid, so it answers `303` to `/server/auth/login` (no token in that URL, no session created). The first row, `POST /server/{admin_path}/setup`, is the explicit token-entry exception: its visible `setup_token` field carries the token the operator typed and it has no CSRF field, because the token is itself the credential and no cookie or hidden value exists yet; a missing or wrong token fails exactly like an invalid Bearer setup token. The `200` page that POST renders is the one non-GET response that issues the CSRF token (cookie and hidden field) for the forms that follow, because the token-entry form carries none and the setup page has no earlier issuing GET; every other CSRF token is issued or refreshed on a frontend GET.
 
 | Web action | Form fields | Paired API route |
 |------------|-------------|------------------|
@@ -54246,25 +54246,6 @@ trap 'rm -rf "$RUN_DIR"' EXIT INT TERM
 `mktemp` is allowed only for a disposable child under this one root when concurrent runs need isolation. Save its exact path and clean only that run directory. Never make run-specific copies of a language cache (`cargo-cache-fresh`, `test-cargo-cache`, `build-cargo-cache`, or similar); every build and test uses the same cache path for that project and language. Persistence between jobs or runs through a provider cache is optional; every job must succeed from a cold cache.
 
 ### Runtime code uses the same stable root
-
-**Go:**
-```go
-func projectTempRoot(projectOrg, internalName string) (string, error) {
-    base := os.Getenv("TMPDIR")
-    if base == "" {
-        home, err := os.UserHomeDir()
-        if err != nil {
-            return "", fmt.Errorf("resolve home directory for temp root: %w", err)
-        }
-        base = filepath.Join(home, ".local", "tmp")
-    }
-    root := filepath.Join(base, projectOrg, internalName)
-    if err := os.MkdirAll(root, 0o700); err != nil {
-        return "", fmt.Errorf("create project temp root: %w", err)
-    }
-    return root, nil
-}
-```
 
 **Rust:**
 ```rust
@@ -70723,7 +70704,7 @@ Organizations - only for projects with multi-user collaboration.
 | `/api/{api_version}/server/{admin_path}/stats` | GET | Statistics |
 | `/api/{api_version}/server/{admin_path}/restart` | POST | Restart server: body `{ "confirm": "RESTART" }` (the same typed word as the web form; anything else is `422`); answers `202` with the standard envelope `{ "ok": true, "data": { "restarting": true } }` and then exits for the service manager to restart it (exit `75`, "Restart support"); without a supervising service manager it answers `409 NO_SUPERVISOR` and does not exit; audit `server.restart_requested` |
 
-`GET /api/{api_version}/server/{admin_path}/status` returns `{ "version", "started_at", "uptime_seconds", "health", "checks" }`; each check has only `status` (`ok`, `degraded`, `error`) and a stable `code`. It excludes credentials, private IPs, filesystem paths, raw errors, and user identifiers. `GET /api/{api_version}/server/{admin_path}/stats` returns an interval timestamp and aggregate `requests_total`, `requests_per_second`, `active_requests`, `goroutines`, `memory_bytes`, `database_connections`, plus capability-gated aggregate counts for users/orgs/resources; it never returns per-user or per-token activity. Sampling uses process/runtime counters and existing database counts; unsupported metrics are `null`, not fabricated zeroes.
+`GET /api/{api_version}/server/{admin_path}/status` returns `{ "version", "started_at", "uptime_seconds", "health", "checks" }`; each check has only `status` (`ok`, `degraded`, `error`) and a stable `code`. It excludes credentials, private IPs, filesystem paths, raw errors, and user identifiers. `GET /api/{api_version}/server/{admin_path}/stats` returns an interval timestamp and aggregate `requests_total`, `requests_per_second`, `active_requests`, `tasks`, `memory_bytes`, `database_connections`, plus capability-gated aggregate counts for users/orgs/resources; it never returns per-user or per-token activity. Sampling uses process/runtime counters and existing database counts; unsupported metrics are `null`, not fabricated zeroes.
 
 ### Admin - Server Roles (`/api/{api_version}/server/{admin_path}/roles/`)
 
@@ -75203,6 +75184,18 @@ make docker
 
 - [ ] The ordinary unit-test suite covers signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200`, including schema-declared text timestamp round-trips; these checks need no database and run with the normal test gate
 - [ ] `./tests/database_compatibility.sh` uses only disposable local databases and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run); it verifies each supported SQL driver against the schema mapping table (MySQL/MariaDB use `DATETIME`, never `TIMESTAMP`), runs directly from quarterly scheduled CI where supported and after driver/schema/date-time mapping changes, and is excluded from `make test` and from the fixed Makefile target set
+
+## NO MIGRATIONS, RESET & DATABASE CHECKLIST
+
+- [ ] No migration code exists: no migration files, tools, conversions, backfills or legacy key handling ("No Migrations")
+- [ ] Every table is written in its final form; no `ADD COLUMN` older than the reset cutoff
+- [ ] The version is recorded at first run as `template_version`
+- [ ] The reset exists only when `SPEC.md` sets `app_reset` truthy; `AppReset` and `AppResetCutoff` are build-time constants and a test fails when they disagree with `SPEC.md`
+- [ ] Step 0 runs in the written order: paths, read configuration, connect, compare records, reset the database, wipe directories, continue; nothing is wiped when the database reset fails
+- [ ] After a wipe the connection settings, `ssl/`, `tor/`, `i2p/` and the audit log remain; README and docs warn that the reset is destructive
+- [ ] After a newer reset cutoff the generated Markdown was regenerated, `IDEA.md` updated and `SPEC.md` checked
+- [ ] With no `db.cluster` key nothing about database clustering runs
+- [ ] With `db.cluster`: one writer, the outbox is replayed by the primary node only, failover promotes the healthy member furthest along and records `db.promotion`, a returning primary stays secondary
 
 ## SECURITY AUDIT CHECKLIST
 
