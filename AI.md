@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612311450
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612311520
 
 **Name**: {project_name}
 
@@ -9692,14 +9692,14 @@ These values are constants in code, never settings. A key of this name in a conf
 
 **This specification carries migration support and, for now, no migrations.** No migration step, legacy key name, legacy column, legacy table or renamed-file upgrade exists, and none is added until the user declares that migrations start at a named specification version, which is when the reset is turned off.
 
-- **Every project supports migrations.** It carries an ordered list of migration steps, each with the specification version it belongs to, a runner that at startup, after the schema step, applies the steps newer than the install's record, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing.
+- **Every project supports migrations.** It carries an ordered list of migration steps, each with the specification version it belongs to, a runner that at startup, after the schema step, applies the steps newer than the install's record, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing. After a step succeeds the runner writes that step's version as the record, so a completed step never runs again; a failed step leaves the record and runs again at the next start, so every step is safe to repeat. A test hands the runner its fixture step; the shipped list holds none.
 - **Actual migrations are removed.** A project that carries any deletes them: migration steps, files, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. The list, the runner and its test stay. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A column added after the reset cutoff is in that statement and also has a guarded `ADD COLUMN`, so an install at or above the cutoff gains it without a reset (PART 10); that is the only schema statement that changes an existing table. Creating a missing table, index, view or trigger is not a change to one, and the schema step does it at every start (PART 10).
 - **Why a reset, and what the project does meanwhile.** The changes are too large to migrate, so existing installs are reset instead. While migrations are off the project removes every existing migration and the compatibility code around it, keeps the migration list and runner (rewritten clean, with no step), writes every schema, key and name in its final form, cleans up the code, renames and fixes what is wrong and fixes every bug it finds; nothing is written to keep an old form, name or file working.
 - **Verifying an older password hash is not a migration.** A stored bcrypt hash is verified and replaced with Argon2id at the next successful sign-in, at every version and with migrations off (PART 11). It matters only for an install that is not reset; a reset install holds no old hash. New hashes are always Argon2id.
 - **Handling what an operator writes today is not a migration.** Moving a credential written in `server.yml` or a drop-in (a URL token included) into `secrets.yml`, and encrypting a credential written in plain text, are current features that run at every version ("Secrets File").
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612311211`. It moves only when a change to this specification alters a setting or the database schema. This specification's cutoff is never later than the timestamp of its title line, so an install made from this version is never below it; a project's `reset_cutoff` may be later, a future time included.
-- At first run the server records the title line's `%Y%m%d%H%M` as `server.spec_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). The value is the build constant `{PROJECT_NAME}_SPEC_VERSION`, and a test fails when it disagrees with the title line of `AI.md`. The value actually written is the later of it and a `reset_cutoff` of `SPEC.md` that has been reached; like every use of that line, it counts only while `app_reset` is truthy. A `reset_floor` always counts: the value written is never older than it. A first run is a start that finds neither a record nor anything the application stored before (a database, or a file in its data directory); a missing config file alone does not make it one; it writes the record whether or not `app_reset` is on. An install that already exists gets a record written only by a reset, so with the reset off a missing or older record stays as it is and a later enabled reset still finds it.
+- At first run the server records the title line's `%Y%m%d%H%M` as `server.spec_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). The value is the build constant `{PROJECT_NAME}_SPEC_VERSION`, and a test fails when it disagrees with the title line of `AI.md`. The value actually written is the later of it and a `reset_cutoff` of `SPEC.md` that has been reached; like every use of that line, it counts only while `app_reset` is truthy. A `reset_floor` always counts: the value written is never older than it. A first run is a start that finds neither a record nor anything the application stored before (a database, or a file in its data directory); a missing config file alone does not make it one; it writes the record whether or not `app_reset` is on. An install that already exists gets a record written only by a reset or by the migration runner, so with the reset off a missing or older record stays as it is and a later enabled reset still finds it.
 - **The reset is off unless `SPEC.md` turns it on (NON-NEGOTIABLE).** These rules delete data, so they apply to a project only when its `SPEC.md` holds this override, and never otherwise:
 
   ```markdown
@@ -9726,7 +9726,7 @@ These values are constants in code, never settings. A key of this name in a conf
   5. **Reset the database**, when it is stale: remove the application's cache keys (an unreachable cache is one WARN), then drop every table of the application, on the primary and every `db.cluster` member, dependent tables first and `server_state` last, so an interrupted drop runs again. On a remote database the database itself, and tables that are not the application's, stay. A SQLite database is reset by this same drop, wherever its file is; step 6 then also deletes the files that lie inside application-owned directories. In Cluster Mode take the initialization lock first and read the record again under it, so the database is dropped once.
   6. **Wipe the directories**, when the node's store is stale, and only after step 5 has succeeded where it applies (on any failure in step 5 nothing is deleted). The connection settings are kept, so the next run uses the same database. In exactly this order:
      1. Rewrite `secrets.yml`, then `server.yml`, each atomically, holding only the connection keys (`db.*`, `db.cache.*` and `db.cluster.*`) that step 2 read from any of the files, as they are written there (`${NAME}` references stay references), and in `server.yml` `server.spec_version: 0`.
-     2. Delete everything else in the config, data, database, cache, log and backup directories, `server.d/`, backups and mirror or sync state included. **Kept, when they exist:** those two files, `{config_dir}/ssl/`, the `tor/` and `i2p/` directories of the config and data directories, and the audit log (`audit.log`, its `.anchor` and `{log_dir}/audit/`). A symbolic link found inside a tree is removed and never followed. An app path that is itself a link ("Symlinked App Paths") keeps its link: in a linked directory only the files and directories this specification gives that directory are deleted, anything else stays and is named in one WARN; a linked database file has its target and journal files deleted; a linked `server.yml` or `secrets.yml` is rewritten in the target's directory. Only directories the application owns are wiped ("Path Checks"): a configured data, cache, log, database or backup path outside the app-owned tree (a configured value, unlike a symlink at an app path) is left untouched by this step (an external database's application tables were already dropped in step 5) and named in one WARN. Normal startup's "Path Checks" then apply to it as on any start.
+     2. Delete everything else in the config, data, database, cache, log and backup directories, `server.d/`, backups and mirror or sync state included. **Kept, when they exist:** those two files, the SQLite database files with their journals when step 5 did not reset them (the database record is current), `{config_dir}/ssl/`, the `tor/` and `i2p/` directories of the config and data directories, and the audit log (`audit.log`, its `.anchor` and `{log_dir}/audit/`). A symbolic link found inside a tree is removed and never followed. An app path that is itself a link ("Symlinked App Paths") keeps its link: in a linked directory only the files and directories this specification gives that directory are deleted, anything else stays and is named in one WARN; a linked database file that step 5 reset has its target and journal files deleted; a linked `server.yml` or `secrets.yml` is rewritten in the target's directory. Only directories the application owns are wiped ("Path Checks"): a configured data, cache, log, database or backup path outside the app-owned tree (a configured value, unlike a symlink at an app path) is left untouched by this step (an external database's application tables were already dropped in step 5) and named in one WARN. Normal startup's "Path Checks" then apply to it as on any start.
      3. Remove `server.spec_version` from `server.yml`, atomically. Until this last write the old record stands, so an interrupted wipe runs again with the settings intact.
   7. **Continue as normal.** Close every connection, discard the loaded configuration, log one WARN naming the recorded and required versions, and go on with the next startup step. Nothing after step 0 knows that a reset happened: it is an ordinary first run whose database connection is already configured, and the operator sets the rest up again.
 - **A database connected later is checked the same way.** With `app_reset` or a `reset_floor` set, whenever the server connects to a database that holds the application's tables and whose record is missing or older than the cutoff (setup, a changed `db.url`), step 5 runs on it before the schema step.
@@ -11718,10 +11718,10 @@ unicode-width = "{version}"
 clap = { version = "{version}", features = ["derive", "env"] }
 config = "{version}"
 
-# GUI (feature-gated)
-# Linux:  gtk4 = { version = "{version}", optional = true }
-# macOS:  objc2 = { version = "{version}", optional = true }
-# Windows: windows = { version = "{version}", optional = true }
+# GUI (compiled into the binary; "Built-in GUI")
+# All targets: egui
+# Linux: egui_software_backend (default-features = false), x11rb, wayland-client, kbvm
+# Windows and macOS: eframe
 
 # Logging / tracing
 tracing = "{version}"
@@ -63275,13 +63275,13 @@ if env.is_auto_detect_display_mode_gui() {
 }
 ```
 
-**Detection reports the environment; the binary applies what it was built with.** `detect_display_env()` returns `DisplayMode::Gui` whenever a local display exists, whatever the binary can do. A client built without GUI support (the default: no `gui` cargo feature) maps that result before it acts: to `DisplayMode::Tui` when an interactive terminal exists and `TERM` is not `dumb`, and otherwise to `DisplayMode::Headless` (a command given still runs as CLI). `display.mode: gui` in such a binary reports `gui_unavailable` and exits, like a missing display, and never degrades to TUI. Only a build with the `gui` feature opens a window. The server and the agent have no GUI mode and never map.
+**Detection reports the environment; the binary applies what it was built with.** `detect_display_env()` returns `DisplayMode::Gui` whenever a local display exists, whatever the binary can do. A binary whose target has no GUI backend (`caps.GUISupported == false`, "Built-in GUI") maps that result before it acts: to `DisplayMode::Tui` when an interactive terminal exists and `TERM` is not `dumb`, and otherwise to `DisplayMode::Headless` (a command given still runs as CLI). `display.mode: gui` in such a binary reports `gui_unavailable` and exits, like a missing display, and never degrades to TUI. Only a binary whose IDEA.md declares a GUI and whose target has a GUI backend opens a window ("Built-in GUI"). The server and the agent have no GUI mode and never map.
 
 ### CLI Display Mode Hierarchy
 
 | DisplayMode | Priority | When Auto-Detected | CLI Binary Behavior |
 |-------------|----------|-------------------|---------------------|
-| **DisplayModeGUI** | 1 | Native display, no remote | Launch native GUI (GTK/Cocoa/Win32) |
+| **DisplayModeGUI** | 1 | Native display, no remote | Launch the built-in GUI |
 | **DisplayModeTUI** | 2 | Interactive terminal | Launch ratatui TUI |
 | **DisplayModeCLI** | 3 | Command provided or piped | Text output; ANSI and emojis only when stdout is a TTY and policy allows them |
 | **DisplayModeHeadless** | 4 | No display, no TTY and NO command given | Error with the usage text, exit `2` (the interactive app cannot run); when a command is given, a headless run is DisplayModeCLI and prints plain output |
@@ -63368,7 +63368,7 @@ Why CLI needs a setup wizard:
 
 | Requirement | GUI | TUI |
 |-------------|-----|-----|
-| **Professional UI/UX** | Native look (GTK/Cocoa/Win32) | Clean ratatui interface |
+| **Professional UI/UX** | One `egui` look on every platform | Clean ratatui interface |
 | **Full server functionality** | 100% feature coverage | 100% feature coverage |
 | **Keyboard navigation** | Tab, Enter, Escape | Full keyboard support |
 | **Real-time validation** | Input validation | Input validation |
@@ -63481,7 +63481,7 @@ pub fn select_setup_mode() -> SetupMode {
 | **Reliability** | TUI works on any terminal, X11 can fail |
 | **Bandwidth** | TUI uses minimal bandwidth vs GUI rendering |
 
-**GUI Setup Wizard (Native - GTK/Cocoa/Win32):**
+**GUI Setup Wizard:**
 
 **One shared setup flow:** the GUI, TUI and inline-prompt wizards expose the same connection and persistence options (server URL, optional API token, Save to configuration, Set as default server). The GUI wizard adds exactly one extra, Start automatically on login (an OS autostart entry), which has no TUI or inline equivalent.
 
@@ -63579,7 +63579,7 @@ First run without a server and token:
 
 **macOS Finder Note:** Raw binaries don't persist when double-clicked from Finder. Users should either:
 1. Run from Terminal: `./projectname-cli`
-2. Use the `.app` bundle (if GUI build is available)
+2. Use the `.app` bundle (when the project has a GUI)
 3. Install via Homebrew and run from Terminal
 
 **Setup Wizard Implementation:**
@@ -63638,233 +63638,17 @@ pub fn ensure_configured() -> Result<(), SetupError> {
 
 ### GUI Mode Requirements
 
-**When GUI mode is available, use NATIVE platform toolkit. No Electron, no web views.**
+**When GUI mode is available, the toolkit is the one below. No Electron, no web views.**
 
-| Platform | Toolkit | Notes |
-|----------|---------|-------|
-| **Linux** | GTK4 or Qt6 | GTK4 preferred for GNOME, Qt6 for KDE |
-| **macOS** | Cocoa (AppKit) | Native macOS UI via objc crate |
-| **Windows** | Win32/WinUI | Native Windows UI |
-| **BSD** | GTK4 or Qt6 | Same as Linux |
+**Built-in GUI (REQUIRED).** When IDEA.md declares a GUI it is compiled into `{project_name}-cli`: one binary per target, no separate GUI file, and the display auto-detect rule picks GUI, TUI or CLI at run time. No `gui` cargo feature exists. Linux builds stay fully static (musl): `egui` widgets are rendered on the CPU (`egui_software_backend` with its default features off), presented with `x11rb` on X11 and `wayland-client` (without `client_system`) on Wayland, with `kbvm` for keymaps; the Linux dependency tree holds no `winit`, `x11-dl`, `wgpu` or linked `wayland-sys`, and a `cargo tree` check fails when it does. Windows and macOS use `eframe` (winit over the OS graphics libraries). BSD has no GUI backend yet. A static X11 window with `egui` widgets and a working click was verified on 2026-12-31.
 
-```rust
-// src/client/gui/mod.rs
-// Compiled only with: cargo build --features gui
+| Platform | Toolkit |
+|----------|---------|
+| **Linux** | `egui`, rendered on the CPU, presented over `x11rb` or `wayland-client` |
+| **macOS, Windows** | `eframe` |
+| **BSD** | none: GUI mode unavailable |
 
-#[cfg(feature = "gui")]
-pub mod gui {
-    use crate::client::display::DetectDisplayEnv;
-
-    pub fn is_gui_available() -> bool {
-        let env = DetectDisplayEnv::detect();
-        env.has_display && !env.is_ssh && !env.is_mosh
-    }
-
-    pub fn launch_gui(config: &crate::config::Config) -> Result<(), GuiError> {
-        #[cfg(target_os = "linux")]
-        return launch_gtk_gui(config);
-
-        #[cfg(target_os = "macos")]
-        return launch_cocoa_gui(config);
-
-        #[cfg(target_os = "windows")]
-        return launch_win32_gui(config);
-
-        #[cfg(not(any(
-            target_os = "linux",
-            target_os = "macos",
-            target_os = "windows"
-        )))]
-        {
-            // BSD: falls through to GTK
-            launch_gtk_gui(config)
-        }
-    }
-}
-```
-
-### Platform-Specific GUI Launchers
-
-```rust
-// src/client/gui/gui_linux.rs
-// Compiled only on Linux with gui feature
-
-#[cfg(all(target_os = "linux", feature = "gui"))]
-pub mod linux_gui {
-    use gtk4::prelude::*;
-    use gtk4::{Application, ApplicationWindow, Box as GtkBox, HeaderBar, Orientation};
-
-    pub fn launch_gtk_gui(config: &crate::config::Config) -> Result<(), super::GuiError> {
-        let app = Application::builder()
-            .application_id("{plist_name}.cli")
-            .build();
-
-        app.connect_activate(move |app| {
-            let win = ApplicationWindow::builder()
-                .application(app)
-                .title("{PROJECT_NAME} CLI")
-                .default_width(800)
-                .default_height(600)
-                .build();
-
-            build_main_window(&win, config);
-
-            win.present();
-        });
-
-        app.run();
-        Ok(())
-    }
-
-    fn build_main_window(win: &ApplicationWindow, _config: &crate::config::Config) {
-        let content = GtkBox::new(Orientation::Vertical, 10);
-        content.set_margin_top(10);
-        content.set_margin_bottom(10);
-        content.set_margin_start(10);
-        content.set_margin_end(10);
-
-        let header = HeaderBar::new();
-        header.set_show_title_buttons(true);
-        win.set_titlebar(Some(&header));
-
-        win.set_child(Some(&content));
-    }
-}
-```
-
-```rust
-// src/client/gui/gui_macos.rs
-// Compiled only on macOS with gui feature
-
-#[cfg(all(target_os = "macos", feature = "gui"))]
-pub mod macos_gui {
-    use objc2::runtime::NSObject;
-    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
-    use objc2_foundation::NSString;
-
-    pub fn launch_cocoa_gui(_config: &crate::config::Config) -> Result<(), super::GuiError> {
-        unsafe {
-            let app = NSApplication::sharedApplication();
-            app.setActivationPolicy(
-                NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular,
-            );
-
-            let title = NSString::from_str("{PROJECT_NAME} CLI");
-
-            // Window setup delegated to AppDelegate implementation
-            // See objc2 AppDelegate pattern for full implementation
-            let _ = title;
-
-            app.run();
-        }
-        Ok(())
-    }
-}
-
-// Objective-C AppDelegate (in build.rs or separate .m file via cc crate):
-// @interface AppDelegate : NSObject <NSApplicationDelegate>
-// @property (strong) NSWindow *window;
-// @end
-//
-// @implementation AppDelegate
-// - (void)applicationDidFinishLaunching:(NSNotification *)notification {
-//     NSRect frame = NSMakeRect(0, 0, 800, 600);
-//     self.window = [[NSWindow alloc] initWithContentRect:frame
-//         styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-//                    NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable)
-//         backing:NSBackingStoreBuffered defer:NO];
-//     [self.window setTitle:@"{PROJECT_NAME} CLI"];
-//     [self.window center];
-//     [self.window makeKeyAndOrderFront:nil];
-// }
-// @end
-```
-
-```rust
-// src/client/gui/gui_windows.rs
-// Compiled only on Windows with gui feature
-
-#[cfg(all(target_os = "windows", feature = "gui"))]
-pub mod windows_gui {
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG,
-        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, UpdateWindow,
-        WNDCLASSEXW, WM_DESTROY, WS_OVERLAPPEDWINDOW, WS_VISIBLE, SW_SHOW
-    };
-    use windows::core::PCWSTR;
-
-    pub fn launch_win32_gui(_config: &crate::config::Config) -> Result<(), super::GuiError> {
-        unsafe {
-            let class_name: Vec<u16> = "{project_name}_cli_window\0".encode_utf16().collect();
-            let window_name: Vec<u16> = "{PROJECT_NAME} CLI\0".encode_utf16().collect();
-
-            let hinstance = GetModuleHandleW(None)?;
-
-            let wc = WNDCLASSEXW {
-                cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
-                lpfnWndProc: Some(wnd_proc),
-                hInstance: hinstance.into(),
-                lpszClassName: PCWSTR(class_name.as_ptr()),
-                ..Default::default()
-            };
-            RegisterClassExW(&wc);
-
-            let hwnd = CreateWindowExW(
-                Default::default(),
-                PCWSTR(class_name.as_ptr()),
-                PCWSTR(window_name.as_ptr()),
-                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                100, 100, 800, 600,
-                None,
-                None,
-                hinstance,
-                None,
-            )?;
-
-            ShowWindow(hwnd, SW_SHOW);
-            UpdateWindow(hwnd);
-
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-
-        Ok(())
-    }
-
-    unsafe extern "system" fn wnd_proc(
-        hwnd: HWND,
-        msg: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> LRESULT {
-        match msg {
-            WM_DESTROY => {
-                PostQuitMessage(0);
-                LRESULT(0)
-            }
-            _ => DefWindowProcW(hwnd, msg, wparam, lparam)
-        }
-    }
-}
-```
-
-```rust
-// src/client/gui/gui_bsd.rs
-// BSD uses the same GTK implementation as Linux
-
-#[cfg(all(
-    any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"),
-    feature = "gui"
-))]
-pub mod bsd_gui {
-    pub use super::linux_gui::launch_gtk_gui;
-}
-```
+One `egui` widget tree is written once; only the window backend differs by target.
 
 ### SSH/Mosh Detection
 
@@ -71246,7 +71030,7 @@ On restart, the application:
 | Test Connection | Button | Verify the connection before saving; changes nothing |
 | Save | Button | Validate and save the settings; the running database does NOT change until the next start |
 
-**Saving never migrates and never switches live.** The page action `POST /server/{admin_path}/database` and `PUT /api/{api_version}/server/{admin_path}/settings/database` take the typed fields above (`driver`, `url`, `token`, `host`, `port`, `name`, `user`, `password`, `tls_mode`) as a REPLACEMENT of the `db.*` connection settings: a secret field (`password`, `token`) that is omitted or empty is unchanged and `null` clears it, and a secret is never returned by any response. Validation is the key table's (`422 VALIDATION_FAILED` naming the field; a failed `Test Connection` answers `422 VALIDATION_FAILED` with a generic message, never the credential); a valid save writes the keys (the password and token to `secrets.yml`), writes the audit event `config.updated` (the key names only) and answers `200 { "saved": true, "restart_required": true, "driver": "…" }`. `POST /api/{api_version}/server/{admin_path}/settings/database/test` tests a submitted connection without saving. The migration of "Storage Backend Switching (Automatic)" runs at the NEXT start, exactly as a hand-edited `db.driver` does; there is no "Migrate & Switch" button and no migration while the server runs.
+**Saving never migrates and never switches live.** The page action `POST /server/{admin_path}/database` and `PUT /api/{api_version}/server/{admin_path}/settings/database` take the typed fields above (`driver`, `url`, `token`, `host`, `port`, `name`, `user`, `password`, `tls_mode`) as a REPLACEMENT of the `db.*` connection settings: a secret field (`password`, `token`) that is omitted or empty is unchanged and `null` clears it, and a secret is never returned by any response. A `url` that holds a credential is a secret too: it is shown with the credential replaced by `xxxxx`; a `url` that is omitted or sent back in that masked form is unchanged, and an empty or `null` value removes it. Validation is the key table's (`422 VALIDATION_FAILED` naming the field; a failed `Test Connection` answers `422 VALIDATION_FAILED` with a generic message, never the credential); a valid save writes the keys (the password and token to `secrets.yml`), writes the audit event `config.updated` (the key names only) and answers `200 { "saved": true, "restart_required": true, "driver": "…" }`. `POST /api/{api_version}/server/{admin_path}/settings/database/test` tests a submitted connection without saving. The migration of "Storage Backend Switching (Automatic)" runs at the NEXT start, exactly as a hand-edited `db.driver` does; there is no "Migrate & Switch" button and no migration while the server runs.
 
 **Migration Process (automatic at the next start after a driver change):**
 
