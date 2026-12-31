@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612310909
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612310920
 
 **Name**: {project_name}
 
@@ -13796,7 +13796,7 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
     ip_address  TEXT NOT NULL,
     user_agent  TEXT,
     created_at  INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
-    -- Unix timestamp: the absolute expiry, created_at plus the role's max_age (admin 30 days); the idle timeout (`session.admin.idle_timeout` or `session.user.idle_timeout`) is enforced from last_active
+    -- Unix timestamp: the absolute expiry, created_at plus `session.admin.expiry` or `session.user.expiry` (admin 30 days); the idle timeout (`session.admin.idle_timeout` or `session.user.idle_timeout`) is enforced from last_active
     expires_at  INTEGER NOT NULL,
     last_active INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
 );
@@ -21674,10 +21674,10 @@ session:
 
 | Setting | Admin Default | User Default | Description |
 |---------|---------------|--------------|-------------|
-| `max_age` | 30 days | 7 days | Absolute session lifetime (cookie expiry) |
-| `idle_timeout` | 24 hours | 24 hours | Expires after inactivity (reset on each request if `extend_on_activity` is true) |
+| `expiry` | 30 days | 7 days | Absolute session lifetime (cookie expiry) |
+| `idle_timeout` | 24 hours | 24 hours | Expires after inactivity (reset on each authenticated request) |
 
-**Session activity is security metadata, not product content.** When `extend_on_activity` is enabled, authenticated GET requests may update only the session row's `last_activity_at` and expiry metadata; HEAD and OPTIONS never extend a session. This narrow security-state update is an explicit safe-method exception and must not update user content, audit business actions, or trigger other mutations. If the activity write fails, serve the GET without extending the session and log the failure; do not convert a read page into a write operation.
+**Session activity is security metadata, not product content.** Authenticated GET requests may update only the session row's `last_activity_at` and expiry metadata; HEAD and OPTIONS never extend a session. This narrow security-state update is an explicit safe-method exception and must not update user content, audit business actions, or trigger other mutations. If the activity write fails, serve the GET without extending the session and log the failure; do not convert a read page into a write operation.
 
 ## Rate Limiting
 
@@ -42176,7 +42176,7 @@ metric:
 | **Database** | Queries, duration, connections, errors | Database performance |
 | **Cache** | Hits, misses, evictions, size | Cache effectiveness |
 | **Scheduler** | Tasks run, duration, failures | Background task health |
-| **System** | CPU, memory, disk | System resources (`include_system`) |
+| **System** | CPU, memory, disk | System resources, always collected |
 | **Business** | Users, sessions, API calls | Application-specific |
 
 ## Metric Naming Conventions
@@ -42258,8 +42258,8 @@ metric:
 |----------|-----------------|
 | **Cache metrics** | If using cache (Redis, in-memory) |
 | **Scheduler metrics** | If using background scheduler (PART 19) |
-| **System metrics** | If `include_system: true` in config |
-| **Runtime metrics** | If `include_runtime: true` in config |
+| **System metrics** | Always |
+| **Runtime metrics** | Always |
 | **Business metrics** | App-specific (users, sessions, etc.) |
 
 ## Complete Metrics Reference
@@ -42387,7 +42387,7 @@ metric:
 | `users_active` | Gauge | - | Users active in last 24 hours |
 | `api_tokens_active` | Gauge | - | Active API tokens |
 
-### System Metrics (if `include_system: true`)
+### System Metrics
 
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
@@ -42399,7 +42399,7 @@ metric:
 | `system_disk_used_bytes` | Gauge | `path` | Disk space used |
 | `system_disk_total_bytes` | Gauge | `path` | Total disk space |
 
-### Tokio Runtime Metrics (if `include_runtime: true`)
+### Tokio Runtime Metrics
 
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
@@ -57922,8 +57922,7 @@ pub struct LocaleAssets;
     "2fa_enabled": "Autenticación de dos factores habilitada",
     "2fa_disabled": "Autenticación de dos factores deshabilitada",
     "recovery_key": "Clave de recuperación",
-    "session_timeout": "Tiempo de espera de sesión",
-    "extend_on_activity": "Extender con actividad"
+    "session_timeout": "Tiempo de espera de sesión"
   },
 
   "nav": {
