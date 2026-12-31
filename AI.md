@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612311043
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202612311053
 
 **Name**: {project_name}
 
@@ -1343,8 +1343,8 @@ Quick reference: Accept `yes/no`, `true/false`, `1/0`, `on/off`, `enable/disable
 | Create enterprise/premium tiers | All features free for all users, always |
 | Use singular directory names | Use plural: `handlers/`, `models/`, not `handler/`, `model/` |
 | Run Rust locally | Use `make build` / `make test` (containers only) |
-| Create `docker/Dockerfile.build` | Rust uses `casjaysdev/rust:latest` directly in CI |
-| Create `build-toolchain.yml` | Rust projects have no build-toolchain workflow |
+| Create `docker/Dockerfile.build` without a genuine custom need | Rust uses `casjaysdev/rust:latest` directly in CI by default |
+| Create `build-toolchain.yml` without a justified `docker/Dockerfile.build` | Rust projects have no build-toolchain workflow by default |
 
 ## Files & Directories Master Rules
 
@@ -49064,7 +49064,7 @@ All workflows MUST set these environment variables:
 
 **File:** `.github/workflows/ci.yml`
 
-Runs on push and pull requests; security jobs (`secret-scan`, `workflow-policy`, `vuln-scan`, `image-scan`) also run on the weekly schedule. Every job except `secret-scan` and `image-scan` uses `casjaysdev/rust:latest` directly as the container image — no `ensure-build-image` gate, no toolchain image build step.
+Runs on push and pull requests; security jobs (`secret-scan`, `workflow-policy`, `vuln-scan`, `image-scan`) also run on the weekly schedule. Every job except `secret-scan` and `image-scan` uses `casjaysdev/rust:latest` directly as the container image — by default with no `ensure-build-image` gate and no toolchain image build step.
 
 **Host-runner jobs:** `secret-scan` and `image-scan` run directly on the host runner (`runs-on: ubuntu-26.04`, NO `container:`): the docker-based truffleHog action and the image build need the host Docker daemon, which a job inside the toolchain container does not have. They install no tool inline either (pinned actions only). `image-scan` has no `needs`: it builds its own image, so the weekly schedule, where `build` is skipped, still runs it.
 
@@ -75027,7 +75027,7 @@ make docker
 - [ ] The previous stable tag is found for every stable form (`1.2.3`, `v1.2.3`, `V1.2.3`) with beta tags excluded
 - [ ] GitLab schedules carry `SCHEDULE_TARGET` (`binary` for the devel binary run, `image` for the devel image run) and each job's schedule rule checks it
 - [ ] `.github/workflows/ci.yml` — build, test, lint, coverage, and all security jobs using `container: image: casjaysdev/rust:latest`
-- [ ] NO `build-toolchain.yml` — Rust projects use `casjaysdev/rust:latest` directly; never create a toolchain image workflow
+- [ ] No `build-toolchain.yml` unless a justified `docker/Dockerfile.build` exists — Rust projects use `casjaysdev/rust:latest` directly by default
 - [ ] release.yml - Stable releases (cargo-dist)
 - [ ] beta.yml - Beta releases
 - [ ] licenses.yml - License check (recommended, not required)
@@ -76239,7 +76239,7 @@ When bootstrapping a new project from this specification:
 1. **Create docker/Dockerfile** - Multi-stage build (`casjaysdev/rust:latest` builder, Alpine runtime)
 2. **Create docker-compose files** - Production, dev, test
 3. **Create entrypoint.sh** - Container initialization
-4. **Create .github/workflows/** - All CI/CD workflows (use `container: image: casjaysdev/rust:latest` directly; no `build-toolchain.yml`)
+4. **Create .github/workflows/** - All CI/CD workflows (use `container: image: casjaysdev/rust:latest` directly; no `build-toolchain.yml` by default)
 5. **Create Makefile targets** - build, docker, release
 
 **Test:** Docker build succeeds, container runs
@@ -76378,7 +76378,7 @@ Implement the required client, then any project-specific optional features:
 
 - [ ] Docker builds successfully
 - [ ] Docker Compose files work (prod, dev, test)
-- [ ] CI uses `container: image: casjaysdev/rust:latest` directly — no `docker/Dockerfile.build`, no `build-toolchain.yml`
+- [ ] CI uses `container: image: casjaysdev/rust:latest` directly — no `docker/Dockerfile.build`, no `build-toolchain.yml` (unless a genuine custom need justifies them)
 - [ ] CI/CD workflows configured
 - [ ] Automated builds work
 - [ ] Multi-platform builds work (7 platforms)
@@ -76417,8 +76417,8 @@ Implement the required client, then any project-specific optional features:
 | Skipping documentation | Users can't use the project | Write docs as you build |
 | Building for one platform only | Fails CI/CD | Test multi-platform early |
 | Ignoring theme system | Hard to retrofit later | Implement themes from start |
-| Creating `docker/Dockerfile.build` | Violates Rust CI rules | Use `casjaysdev/rust:latest` directly in CI |
-| Adding `build-toolchain.yml` | Violates Rust CI rules | No toolchain workflow for Rust projects |
+| Creating `docker/Dockerfile.build` without a genuine custom need | Violates Rust CI rules | Use `casjaysdev/rust:latest` directly in CI |
+| Adding `build-toolchain.yml` without a justified `docker/Dockerfile.build` | Violates Rust CI rules | No toolchain workflow by default |
 
 ---
 
