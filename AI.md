@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202701021824
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202701021853
 
 **Name**: {project_name}
 
@@ -1025,9 +1025,9 @@ Always write messages so a developer reading only the step name + message unders
 
 ### Release Pre-flight Validation
 
-The GitHub Releases API returns HTTP 422 `"tag_name is not a valid tag"` when the tag does not exist at API call time or is malformed. The release is triggered BY a tag push, so that tag exists: the pre-flight verifies it and NEVER deletes, recreates or moves it. `release.yml` and `beta.yml` may carry `workflow_dispatch` only to re-run for an existing tag: the run is started with that tag selected as the ref (a branch ref fails the pre-flight on purpose) and there is no tag input. Tag policy: a stable release tag and a beta tag (`*-beta`) are immutable once pushed; only the rolling `devel` tag is deleted and recreated (by `devel.yml` and the GitLab `release:devel` job).
+The GitHub Releases API returns HTTP 422 `"tag_name is not a valid tag"` when the tag does not exist at API call time or is malformed, so the release job owns the tag. **Publishing a version again replaces it:** when a release for the tag already exists (a tag pushed or recreated again), the job deletes that release and its assets and builds and publishes it fresh, so it is always current; stable, beta and devel releases alike, on every provider. A tag that is missing or points elsewhere is deleted and recreated on the built commit; a tag already there is left alone, so the job never starts a second run. `release.yml` and `beta.yml` may carry `workflow_dispatch` to re-run an existing tag: the run is started with that tag selected as the ref and there is no tag input.
 
-The `release` job already has `contents: write` to push assets — this covers tag push as well.
+A release job writes the tag and the release, so its credential needs repository write as well as release write: `contents: write` on GitHub, a token with repository write on Gitea and Forgejo, a masked `GITLAB_TOKEN` project access token with the `api` scope on GitLab, and a credential with the same rights on Jenkins.
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -1053,12 +1053,14 @@ The `release` job already has `contents: write` to push assets — this covers t
       echo "::error::Tag '$tag' contains whitespace or control characters and is not a valid GitHub tag name."
       exit 1
     fi
-    # the tag that triggered this run exists already and is never deleted or moved: verify that it points at the checked-out commit
-    if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
-      echo "::error::Tag '$tag' does not point at the checked-out commit."
-      exit 1
+    # the tag is recreated when it is missing or points elsewhere; one already on this commit is left, so no second run starts
+    if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+      git tag -d "$tag" 2>/dev/null || true
+      git push origin ":refs/tags/$tag" 2>/dev/null || true
+      git tag "$tag"
+      git push origin "refs/tags/$tag"
     fi
-    echo "Tag '$tag' verified at $(git rev-parse HEAD)"
+    echo "Tag '$tag' is on $(git rev-parse HEAD)"
 ```
 
 ### Release Integrity
@@ -3748,7 +3750,7 @@ Spec version: {line count or hash}
 |--------|--------|
 | **Modifying PARTS 0-36** | **Implementation patterns are fixed - NEVER modify** |
 | Plain `git commit` (any flag form) | Bypasses signing wrapper. Use `gitcommit <command>` instead |
-| Plain `git push` | gitcommit already pushes. Plain `git push` bypasses the wrapper entirely. Scope: AI sessions and day-to-day repository updates. The maintainer's tag pushes and the CI workflows delete and recreate ONLY the rolling `devel` tag with `git tag`, `git push origin refs/tags/...` and `gh release`, because a tag is not a commit and `gitcommit` has no tag operation |
+| Plain `git push` | gitcommit already pushes. Plain `git push` bypasses the wrapper entirely. Scope: AI sessions and day-to-day repository updates. The maintainer's tag pushes and the CI workflows delete and recreate a release tag (rolling `devel`, or a version published again) with `git tag`, `git push origin refs/tags/...` and `gh release`, because a tag is not a commit and `gitcommit` has no tag operation |
 | `gitcommit <command>` without first writing AND re-reading `.git/COMMIT_MESS` | The script reads the message from the file and pushes immediately. Wrong file = wrong commit on the remote |
 | `gitcommit -m "..."` / `gitcommit --message "..."` | Defeats the point. The message belongs in `.git/COMMIT_MESS` so it can be verified before committing |
 | Running `gitcommit <command>` mid-task with files in an inconsistent state | Every commit is pushed — half-finished work goes public. Finish the unit of work first |
@@ -49251,7 +49253,7 @@ jobs:
           else
             echo "results=verified" >> "$GITHUB_OUTPUT"
           fi
-      - uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341  # v3.99.0
+      - uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47  # v3.101.0
         with:
           base: ${{ steps.scope.outputs.base }}
           head: ${{ steps.scope.outputs.head }}
@@ -49393,14 +49395,14 @@ jobs:
             ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49421,7 +49423,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49434,7 +49436,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -49475,15 +49477,17 @@ jobs:
             echo "::error::Tag '$tag' contains whitespace or control characters and is not a valid GitHub tag name."
             exit 1
           fi
-          # the tag that triggered this run exists already and is never deleted or moved: verify that it points at the checked-out commit
-          if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::Tag '$tag' does not point at the checked-out commit."
-            exit 1
+          # the tag is recreated when it is missing or points elsewhere; one already on this commit is left, so no second run starts
+          if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            git tag -d "$tag" 2>/dev/null || true
+            git push origin ":refs/tags/$tag" 2>/dev/null || true
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
           fi
-          echo "Tag '$tag' verified at $(git rev-parse HEAD)"
+          echo "Tag '$tag' is on $(git rev-parse HEAD)"
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -49527,8 +49531,15 @@ jobs:
           BREAKING="$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$RANGE")"
           { echo "## Breaking changes"; echo "${BREAKING:-None.}"; echo; } > release-notes.md
 
+      - name: Replace an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release delete "$TAG" --yes; fi
+
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: binaries/*
@@ -49667,14 +49678,14 @@ jobs:
             ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49695,7 +49706,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49708,7 +49719,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -49728,7 +49739,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -49767,8 +49778,15 @@ jobs:
           BREAKING="$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$RANGE")"
           { echo "## Breaking changes"; echo "${BREAKING:-None.}"; echo; } > release-notes.md
 
+      - name: Replace an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release delete "$TAG" --yes; fi
+
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           files: binaries/*
@@ -49909,14 +49927,14 @@ jobs:
             ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49937,7 +49955,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -49950,7 +49968,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -49970,7 +49988,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -50008,7 +50026,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: devel
           name: "Devel Build ${{ env.VERSION }}"
@@ -50097,7 +50115,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -50237,7 +50255,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -50273,7 +50291,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -50380,7 +50398,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -50460,7 +50478,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -50602,7 +50620,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -50813,7 +50831,7 @@ jobs:
           else
             echo "results=verified" >> "$GITHUB_OUTPUT"
           fi
-      - uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341  # v3.99.0
+      - uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47  # v3.101.0
         with:
           base: ${{ steps.scope.outputs.base }}
           head: ${{ steps.scope.outputs.head }}
@@ -50933,14 +50951,14 @@ jobs:
             ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -50961,7 +50979,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -50974,7 +50992,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -51010,15 +51028,17 @@ jobs:
             echo "::error::Tag '$tag' contains whitespace or control characters and is not a valid tag name."
             exit 1
           fi
-          # the tag that triggered this run exists already and is never deleted or moved: verify that it points at the checked-out commit
-          if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::Tag '$tag' does not point at the checked-out commit."
-            exit 1
+          # the tag is recreated when it is missing or points elsewhere; one already on this commit is left, so no second run starts
+          if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            git tag -d "$tag" 2>/dev/null || true
+            git push origin ":refs/tags/$tag" 2>/dev/null || true
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
           fi
-          echo "Tag '$tag' verified at $(git rev-parse HEAD)"
+          echo "Tag '$tag' is on $(git rev-parse HEAD)"
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -51061,8 +51081,18 @@ jobs:
             echo; echo "## Breaking changes"; echo "${BREAKING:-None.}"
           } > release-notes.md
 
+      - name: Replace an existing release
+        env:
+          TAG: ${{ env.RELEASE_TAG }}
+          CONTEXT_REPOSITORY: ${{ github.repository }}
+          CONTEXT_SERVER_URL: ${{ github.server_url }}
+        run: |
+          curl -q -sS -X DELETE \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            "${CONTEXT_SERVER_URL}/api/v1/repos/${CONTEXT_REPOSITORY}/releases/tags/${TAG}" || true
+
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: binaries/*
@@ -51199,14 +51229,14 @@ jobs:
             ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -51227,7 +51257,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -51240,7 +51270,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -51256,7 +51286,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -51294,8 +51324,18 @@ jobs:
             echo; echo "## Breaking changes"; echo "${BREAKING:-None.}"
           } > release-notes.md
 
+      - name: Replace an existing release
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          CONTEXT_REPOSITORY: ${{ github.repository }}
+          CONTEXT_SERVER_URL: ${{ github.server_url }}
+        run: |
+          curl -q -sS -X DELETE \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            "${CONTEXT_SERVER_URL}/api/v1/repos/${CONTEXT_REPOSITORY}/releases/tags/${TAG}" || true
+
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           files: binaries/*
@@ -51433,14 +51473,14 @@ jobs:
           OFFICIAL_SITE: ${{ env.OFFICIAL_SITE }}
 
       - name: Upload server artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
       - name: Upload CLI artifact
         if: hashFiles('src/client/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-cli-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -51460,7 +51500,7 @@ jobs:
 
       - name: Upload Agent artifact
         if: hashFiles('src/agent/**') != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.PROJECT_NAME }}-agent-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
@@ -51473,7 +51513,7 @@ jobs:
 
       - name: Upload SBOM artifact
         if: matrix.os == 'linux' && matrix.arch == 'amd64'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ env.PROJECT_NAME }}-sbom
           path: ${{ env.PROJECT_NAME }}-sbom.cdx.json
@@ -51489,7 +51529,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download all artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: binaries
           merge-multiple: true
@@ -51528,7 +51568,7 @@ jobs:
             "${CONTEXT_SERVER_URL}/api/v1/repos/${CONTEXT_REPOSITORY}/tags/devel" || true
 
       - name: Create Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: devel
           name: "Devel Build ${{ env.VERSION }}"
@@ -51599,7 +51639,7 @@ jobs:
           echo "REGISTRY=${REGISTRY}" >> "$GITHUB_ENV"
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ vars.PKG_REGISTRY_USER || github.actor }}
@@ -51743,7 +51783,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -51788,7 +51828,7 @@ jobs:
           echo "REGISTRY=${REGISTRY}" >> "$GITHUB_ENV"
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ vars.PKG_REGISTRY_USER || github.actor }}
@@ -51895,7 +51935,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -51983,7 +52023,7 @@ jobs:
           echo "REGISTRY=${REGISTRY}" >> "$GITHUB_ENV"
 
       - name: Log in to Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ vars.PKG_REGISTRY_USER || github.actor }}
@@ -52125,7 +52165,7 @@ jobs:
 
       - name: Log in to third-party registry
         if: vars.DOCKER_USERNAME != ''
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ vars.DOCKER_REGISTRY || 'docker.io' }}
           username: ${{ vars.DOCKER_USERNAME }}
@@ -52532,6 +52572,9 @@ release:
     - build:freebsd-amd64
     - test
   script:
+    - command -v curl >/dev/null || apk add --no-cache curl
+    # a release that already exists for this tag is replaced
+    - 'curl -q -sS -X DELETE -H "JOB-TOKEN: $CI_JOB_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases/$CI_COMMIT_TAG" || true'
     - mkdir -p binaries
     - echo "Creating release ${CI_COMMIT_TAG}"
     # RELEASE_VERSION comes from build:linux-amd64's dotenv (via needs) - never
@@ -52665,6 +52708,9 @@ release:beta:
     - build:beta
     - test
   script:
+    - command -v curl >/dev/null || apk add --no-cache curl
+    # a release that already exists for this tag is replaced
+    - 'curl -q -sS -X DELETE -H "JOB-TOKEN: $CI_JOB_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases/$CI_COMMIT_TAG" || true'
     - mkdir -p binaries
     - echo "${RELEASE_VERSION}" > binaries/version.txt
     # Create source archive (matches GH/Gitea/Jenkins form)
