@@ -1,4 +1,4 @@
-# {PROJECT_NAME} RUST SERVER Specification - 0.0.202701021059
+# {PROJECT_NAME} RUST SERVER Specification - 0.0.202701021556
 
 **Name**: {project_name}
 
@@ -875,6 +875,7 @@ jobs:
   build:
     # Inherits read-only — no overrides needed
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     ...
 
   release:
@@ -6272,6 +6273,7 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   check-licenses:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -47313,7 +47315,7 @@ docker/
 | Meta labels | All OCI labels (see below) |
 | Required packages | git, curl, bash, tini, tor, i2pd, tzdata, ca-certificates |
 | Image contract | EVERY image the project ships (release, `:devel`, the all-in-one Debian image, any variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata` and `ca-certificates` in its FINAL stage. `tor` and `i2pd` are installed: a missing package is an image bug, never a runtime fallback. A project may ADD packages and never remove these |
-| Image check | After every image build (`make docker`) and in CI, run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` and fail on any missing command; the container's `/api/{api_version}/server/healthz` (the JSON health object; `/server/healthz` is the HTML page) must then report `features.tor.status` `healthy` (the status does not depend on `tor.publish_address`: only the `hostname` is withheld while `tor.publish_address` is `false`, so the check never requires a hostname) within a fixed value (180 seconds): it is `starting` while Tor bootstraps and becomes `healthy` only once the hidden service address exists, so the check waits for the bootstrap timeout, not the shorter `startup_timeout`. The image contract assumes outbound network access, because Tor cannot bootstrap without it: on a runner with none, the check accepts `starting` or `unavailable` (never `error`), prints `SKIP: no outbound network` on stderr and does not fail, and `REQUIRE_OVERLAY=1` makes `healthy` mandatory |
+| Image check | After every image build (`make docker`) and in CI, run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` and fail on any missing command; the container's `/api/{api_version}/server/healthz` (the JSON health object; `/server/healthz` is the HTML page) must then report `features.tor.status` `healthy` (the status does not depend on `tor.publish_address`: only the `hostname` is withheld while `tor.publish_address` is `false`, so the check never requires a hostname) within a fixed value (180 seconds): it is `starting` while Tor bootstraps and becomes `healthy` only once the hidden service address exists, so the check waits for the bootstrap timeout, not the shorter `startup_timeout`. The image contract assumes outbound network access, because Tor cannot bootstrap without it: on a runner with none, the check accepts `starting` or `unavailable` (never `error`), prints `SKIP: no outbound network` on stderr and does not fail, and `REQUIRE_OVERLAY=1` makes `healthy` mandatory; in CI it runs on the locally loaded image, before anything is pushed |
 | Tor handling | Installed but **binary controls** (see PART 32) |
 | Binary location | `/usr/local/bin/{project_name}` |
 | Entrypoint script | `/usr/local/bin/entrypoint.sh` |
@@ -47488,7 +47490,8 @@ This is the normative Dockerfile example. Its fixed `ENTRYPOINT` is required by 
 # =============================================================================
 # Build Stage - Compile Rust binary
 # =============================================================================
-FROM casjaysdev/rust:latest AS builder
+# The build stage runs natively on the runner and cross-compiles: an emulated compiler turns minutes into an hour
+FROM --platform=$BUILDPLATFORM casjaysdev/rust:latest AS builder
 
 # Install git and bash (git: required for cargo fetch; bash: for build scripts)
 RUN apk add --no-cache git bash
@@ -47521,7 +47524,7 @@ RUN VERSION="${VERSION}" \
     COMMIT_ID="${COMMIT_ID}" \
     BUILD_EPOCH="${BUILD_EPOCH}" \
     OFFICIAL_SITE="${OFFICIAL_SITE}" \
-    cargo --config .cargo/release-paths.toml build --release --target x86_64-unknown-linux-musl --locked \
+    cargo --config .cargo/release-paths.toml build --release --locked \
     --target "$([ "$TARGETARCH" = "arm64" ] && echo "aarch64-unknown-linux-musl" || echo "x86_64-unknown-linux-musl")" && \
     cp target/*/release/{project_name} /app/binary/{project_name}
 
@@ -48068,7 +48071,8 @@ networks:
 # =============================================================================
 # Stage 1: Build Rust binary
 # =============================================================================
-FROM casjaysdev/rust:latest AS builder
+# The build stage runs natively on the runner and cross-compiles: an emulated compiler turns minutes into an hour
+FROM --platform=$BUILDPLATFORM casjaysdev/rust:latest AS builder
 
 # Install git (required for cargo fetch with private repos)
 RUN apk add --no-cache git
@@ -49083,6 +49087,8 @@ Runs on push and pull requests; security jobs (`secret-scan`, `workflow-policy`,
 
 **Host-runner jobs:** `secret-scan` and `image-scan` run directly on the host runner (`runs-on: ubuntu-26.04`, NO `container:`): the docker-based truffleHog action and the image build need the host Docker daemon, which a job inside the toolchain container does not have. They install no tool inline either (pinned actions only). `image-scan` has no `needs`: it builds its own image, so the weekly schedule, where `build` is skipped, still runs it.
 
+**A run never wastes build time:** every job sets a time limit (`timeout-minutes`, GitLab `timeout`, Jenkins `timeout`), so a hung step ends the run instead of holding a runner for hours. The cheap gates (format, lint, secret scan, vulnerability check) finish before any long build or publish starts. The Dockerfile build stage runs on `$BUILDPLATFORM` and cross-compiles; a compiler never runs under emulation. On every provider, an image is built for the runner's platform, loaded and checked BEFORE the multi-architecture push, never after it.
+
 ```yaml
 name: CI
 
@@ -49116,6 +49122,7 @@ jobs:
   lint:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49128,6 +49135,7 @@ jobs:
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49152,6 +49160,7 @@ jobs:
     if: github.event_name != 'schedule'
     needs: [lint, test]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49161,6 +49170,7 @@ jobs:
 
   vuln-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49173,6 +49183,7 @@ jobs:
   # image-scan is the other host-runner job (no container:, no needs)
   secret-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -49258,6 +49269,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49388,6 +49400,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       # create GitHub release + upload assets, plus tag ownership (Ensure release tag)
       contents: write
@@ -49510,6 +49523,7 @@ env:
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
@@ -49529,6 +49543,7 @@ jobs:
   build:
     needs: [version]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49659,6 +49674,7 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: write
       # OIDC token for artifact attestation
@@ -49754,6 +49770,7 @@ env:
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
@@ -49768,6 +49785,7 @@ jobs:
   build:
     needs: [version]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -49898,6 +49916,7 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: write
       # OIDC token for artifact attestation
@@ -50020,6 +50039,7 @@ env:
 jobs:
   build-standard:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     if: github.event_name != 'schedule'
     permissions:
       contents: read
@@ -50093,6 +50113,35 @@ jobs:
 
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
 
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-standard
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-standard"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
+
       - name: Build and push (standard)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
@@ -50165,6 +50214,7 @@ jobs:
 
   build-devel:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (github.ref == 'refs/heads/main')
     permissions:
       contents: read
@@ -50204,6 +50254,35 @@ jobs:
           BUILD_EPOCH="$(date -u +%s)"
           echo "BUILD_EPOCH=$BUILD_EPOCH" >> $GITHUB_ENV
           echo "BUILD_DATE=$(date -u -d @$BUILD_EPOCH +"%Y-%m-%dT%H:%M:%SZ")" >> $GITHUB_ENV
+
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.dev
+          build-args: |
+            VERSION=${{ env.COMMIT_ID }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-devel
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-devel"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
 
       - name: Build and push (devel)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -50322,6 +50401,7 @@ env:
 jobs:
   build-aio:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write
@@ -50395,6 +50475,35 @@ jobs:
           fi
 
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
+
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.aio
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-aio
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-aio"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
 
       - name: Build and push (all-in-one)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -50572,6 +50681,7 @@ jobs:
   lint:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -50584,6 +50694,7 @@ jobs:
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -50608,6 +50719,7 @@ jobs:
     if: github.event_name != 'schedule'
     needs: [lint, test]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -50617,6 +50729,7 @@ jobs:
 
   vuln-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -50629,6 +50742,7 @@ jobs:
   # image-scan is the other host-runner job (no container:, no needs)
   secret-scan:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -50692,6 +50806,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -50822,6 +50937,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -50936,6 +51052,7 @@ env:
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
@@ -50955,6 +51072,7 @@ jobs:
   build:
     needs: [version]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -51085,6 +51203,7 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -51174,6 +51293,7 @@ env:
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
@@ -51188,6 +51308,7 @@ jobs:
   build:
     needs: [version]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -51315,6 +51436,7 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -51405,6 +51527,7 @@ env:
 jobs:
   build-standard:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     if: github.event_name != 'schedule'
     permissions:
       contents: read
@@ -51493,6 +51616,35 @@ jobs:
 
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
 
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-standard
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-standard"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
+
       - name: Build and push (standard)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
@@ -51565,6 +51717,7 @@ jobs:
 
   build-devel:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (github.ref == 'refs/heads/main')
     permissions:
       contents: read
@@ -51613,6 +51766,35 @@ jobs:
           BUILD_EPOCH="$(date -u +%s)"
           echo "BUILD_EPOCH=$BUILD_EPOCH" >> $GITHUB_ENV
           echo "BUILD_DATE=$(date -u -d @$BUILD_EPOCH +"%Y-%m-%dT%H:%M:%SZ")" >> $GITHUB_ENV
+
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.dev
+          build-args: |
+            VERSION=${{ env.COMMIT_ID }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-devel
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-devel"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
 
       - name: Build and push (devel)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -51730,6 +51912,7 @@ env:
 jobs:
   build-aio:
     runs-on: ubuntu-26.04
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write
@@ -51812,6 +51995,35 @@ jobs:
           fi
 
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
+
+      - name: Build the image for the check
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.aio
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+            BUILD_EPOCH=${{ env.BUILD_EPOCH }}
+            COMMIT_ID=${{ env.COMMIT_ID }}
+            OFFICIAL_SITE=${{ env.OFFICIAL_SITE }}
+          platforms: linux/amd64
+          load: true
+          tags: local/check:${{ github.run_id }}-build-aio
+
+      - name: Image check (nothing is pushed until this passes)
+        run: |
+          IMAGE="local/check:${{ github.run_id }}-build-aio"
+          N="check-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          docker run -d --memory=4g --cpus=2 --name "$N" "$IMAGE" >/dev/null
+          ok=1
+          for i in $(seq 1 36); do
+            if docker exec "$N" sh -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done; curl -q -LSsf -H "Accept: application/json" http://localhost:80/api/{api_version}/server/healthz' 2>/dev/null | tr -d ' \n' | grep -E '"tor":\{[^{}]*"status":"healthy"' >/dev/null; then ok=0; break; fi
+            sleep 5
+          done
+          [ "$ok" -eq 0 ] || docker logs --tail 100 "$N"
+          docker rm -fv "$N" >/dev/null
+          [ "$ok" -eq 0 ]
 
       - name: Build and push (all-in-one)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -51967,6 +52179,9 @@ variables:
   # Tools MUST live in the casjaysdev/rust image, not inline package installs.
   # $CI_REGISTRY_IMAGE resolves to the project registry path automatically on every GitLab instance.
   BUILD_IMAGE: "casjaysdev/rust:latest"
+
+default:
+  timeout: 90m
 
 stages:
   - lint
@@ -52928,6 +53143,10 @@ All projects MUST have a `Jenkinsfile` in the repository root.
 
 ```groovy
 pipeline {
+    options {
+        timeout(time: 180, unit: 'MINUTES')
+    }
+
     agent none
 
     triggers {
@@ -54797,6 +55016,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     container:
       image: casjaysdev/rust:latest
       options: "--user 0:0"
@@ -56967,6 +57187,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -56986,6 +57207,7 @@ jobs:
     needs: build
     if: ${{ vars.DOCS_PAGES == 'true' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     permissions:
       pages: write
       id-token: write
